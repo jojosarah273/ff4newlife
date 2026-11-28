@@ -185,6 +185,24 @@ def main():
     line = [l for l in (r.stdout + r.stderr).splitlines() if "[save]" in l]
     print("  12 save:", line[0] if line else "FAILED")
 
+    # 13: a moving GIF of an actual play session: walk down, then talk.
+    #     The keys script is frame-deterministic, so runs with increasing
+    #     shot delays replay the SAME session at different moments.
+    tour = []
+    # walk down, walk back to the spawn cell, then talk to the NPC there
+    tour_keys = "10:79:16,30:80:16,55:29:2"
+    for d in range(6, 80, 4):
+        p = play(f"_tour{d}.png", tour_keys, delay=d,
+                 extra={"FF4_WARPTO": "0", "FF4_MAPX": "14", "FF4_MAPY": "16"})
+        if p:
+            tour.append(crop(p))
+    if len(tour) >= 10:
+        tour[0].save(OUT / "13_play_tour.gif", save_all=True,
+                     append_images=tour[1:], duration=70, loop=0)
+        print(f"  13 play tour animation: ok ({len(tour)} frames)")
+    else:
+        print("  13 play tour animation: FAILED")
+
     if missing:
         print("\nFAILED:", ", ".join(missing))
         return 1

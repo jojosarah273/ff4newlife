@@ -2013,8 +2013,9 @@ static void game_init(void)
     ff4_inventory_add(&pg.inventory, 2, 1);
     menu_open = 0;
     game_ready = 1;
-    printf("[game] dialog: map0=\"%.40s\" item221=\"%s\"\n",
-           pdb.map_dialog[0], ff4_item_name(&pdb, 221));
+    if (getenv("FF4_TRACE"))
+        printf("[game] dialog: map0=\"%.40s\" item221=\"%s\"\n",
+               pdb.map_dialog[0], ff4_item_name(&pdb, 221));
     printf("[game] party %d+%d, gil %u, items %u\n",
            pg.party[0].id, pg.party[1].id, (unsigned)pg.inventory.gil,
            (unsigned)ff4_inventory_count(&pg.inventory));

@@ -1,38 +1,32 @@
 # TODO — field scene
 
-## 0. Recovery — world_view.c rebuild (IN PROGRESS)
+Ordered. Everything at the top of a section is blocked on the item above it.
 
-The engine body was lost to a bad edit (no VCS existed); git starts at
-commit 2d695b5.  All data/tools/guards survived; the engine is being
-rebuilt in stages, each landing only with its guards green.
+## 0. Recovery: COMPLETE · Playable layer: DONE (see docs/AUDIT.md)
 
-- **Stage 1 DONE (commit e1d0fd3):** boot, camera, movement, world view
-  (pack path + `.idx` compose A/B, 0 px on all three worlds), actor sprite
-  (ROM `PlayerSpriteTiles @c0c4`), lava cycle, `[wtile]` reporter
-  (byte-faithful, fingerprints match the recorded session).  Guards green:
-  `world_tile_report`, `lava_palette`, `ff4data_packs`, determinism.
-  Conventions re-proven during the rebuild: `mapSpriteGraphics[n].bin` are
-  already 8bpp-expanded (64 B/tile, logical order); world `.idx` is
-  assign-shifted (a pixel maps directly); `ff4_png_write` wants ABGR readback.
-- **Stage 2 DONE (commit 18fcd25):** sub-maps render from the packs (two
-  layers per phase, base -> sprites -> front), content box + camera rules,
-  $1701 groups via `data/world/entryworld.bin`, tile animation cadence,
-  triggers/curtain/exit tiles, `FF4_AUTOWALK` traversal.  Guards green:
-  `submap_view` (8/8 exact), `layout_group`, `field_animation`; quick suite
-  13/15.
-- **Stage 3 DONE (commit 1fc0690):** message box (FF4_DIALOG), bridge z
-  (the 0x08 OAM split + lane-aware 0x04 hide, $d2 held on bridges), exact
-  NPC sprites (NPCSpriteTbl @f846 + MapSpritePal CGRAM slot palettes).
-  **The full 16-guard suite is green and the full sprite sweep is
-  338/338 pixel-identical, 0 mismatched - the pre-incident state is
-  fully restored.**
-- **Stage 3:** dialog/message box, bridge z, NPC cadence → the full 16-guard
-  suite green exactly as before the incident.
+The truncation incident is fully recovered (all guards green, sprite sweep
+338/338).  The playable layer now joins the verified game stack to the
+ROM-faithful renderer:
 
-The quick suite currently reports 13/15 PASS; `message_box` and `bridge_z`
-await stage 3 (plus the full sprite sweep).
-
----
+- **done** walk / warps / exits, talk (real NPC lines, paged), chests
+  (real items via the 0xFE records), on-enter event scripts through the
+  verified event VM (0xFF records), the real menu engine, save/load,
+  scripted-input testing through real SDL events (`FF4_KEYS`).
+  Guard: `tools/verify_play.py`.  Demo: `./demo.sh`.
+- **next 1 — battle rendering.** `ff4_battle_*` is verified as logic and
+  `ff4_field_battle_step` rolls encounters; the battles need the real
+  background + ATB window on top of the renderer.  This is the biggest
+  remaining "is it a game?" step.
+- **next 2 — NPC behaviour.** random walk, facing, speed tables, and the
+  `$090a`/`$0edc` visibility rules (replacing the two hard-coded hides);
+  NPC talk scripts (`npcProperties.script`) instead of plain lines.
+- **next 3 — the core/platform split.** Move the playable state machine
+  out of `world_view.c` into `src/engine/field_scene.c` so the null
+  platform, SDL and a future Android host drive the same tick.
+- **next 4 — the mode-7 world composer** (underground water palette +
+  the `$2400→screen` packing; docs/WATER-ANIM.md).
+- **after that**: the remaining event actions (shop/inn/cinema), the
+  opening sequence on the real renderer, then battle/AI depth.
 
 ## 1. ~~Animated tiles~~ **DONE**
 
