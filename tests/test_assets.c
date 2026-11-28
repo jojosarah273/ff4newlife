@@ -252,8 +252,7 @@ int main(int argc, char **argv)
 {
     FF4_AssetDB db;
     const char *data_path = argc > 1 ? argv[1] : "data/ff4-en-data.json";
-    const char *rip_path = argc > 2 ? argv[2]
-                                    : "third_party/ff4/vanilla/ff4-en-rip.json";
+    const char *rip_path = argc > 2 ? argv[2] : "data/ff4-en-rip.json";
 
     if (ff4_db_load(&db, data_path) != 0) {
         printf("fatal: could not load %s (%s)\n", data_path, db.error);

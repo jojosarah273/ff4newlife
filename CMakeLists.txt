@@ -73,7 +73,7 @@ target_include_directories(test_assets PRIVATE include)
 
 add_test(NAME core COMMAND test_core ${CMAKE_SOURCE_DIR}/data/ff4-en-data.json)
 add_test(NAME assets COMMAND test_assets ${CMAKE_SOURCE_DIR}/data/ff4-en-data.json
-                                                ${CMAKE_SOURCE_DIR}/third_party/ff4/vanilla/ff4-en-rip.json)
+                                                ${CMAKE_SOURCE_DIR}/data/ff4-en-rip.json)
 
 add_executable(test_math tests/test_math.c)
 target_link_libraries(test_math PRIVATE ff4_core cjson)
