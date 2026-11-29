@@ -14,9 +14,11 @@ on desktop and Android, driven by the original assets.
 >
 > **Now playable:** walk the ROM-faithful maps, talk to townsfolk (their
 > real lines), open chests (real items), trigger on-enter event scripts
-> through the verified event VM, use the real menu engine, and save/load.
-> See `docs/AUDIT.md` for the structural audit and the next steps
-> (battle rendering, NPC behaviour, the core/platform split).
+> through the verified event VM, use the real menu engine, save/load,
+> **and fight random encounters** with the verified ATB battle engine
+> (command window, damage, victory rewards, return to the field).
+> See `docs/AUDIT.md` for the audit and the next steps (battle art +
+> monster stat groups, NPC behaviour, the core/platform split).
 
 ## Why this exists
 
@@ -72,7 +74,8 @@ Highlights, all traced to the disassembly and measured on snes9x:
                                     # save
 ./demo.sh --play                    # interactive: arrows walk, Z talk /
                                     # confirm, X cancel, Enter menu,
-                                    # F5 save, F9 load, 1/2/3 worlds
+                                    # F5 save, F9 load, 1/2/3 worlds,
+                                    # F2 = fight a battle
 ./tools/verify_all.sh quick         # the guard suite
 
 cd build && cmake .. && make        # manual build

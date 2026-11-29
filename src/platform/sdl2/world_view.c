@@ -44,6 +44,8 @@
 #include "ff4/engine/asset_db.h"
 #include "ff4/engine/menu_engine.h"
 #include "ff4/engine/event_engine.h"
+#include "ff4/engine/battle_engine.h"
+#include "ff4/core/ff4_math.h"
 
 #define WIN_DEFAULT_W 1024
 #define WIN_DEFAULT_H 768
@@ -99,6 +101,17 @@ static void event_start(int id);
 static void event_pump(void);
 static void event_dialog_closed(void);
 static FF4_EventRun erun;
+
+/* ---- battle scene (ff4_battle_*, validated by test_battle) ---- */
+static int battle_active;
+static int battle_cmd_open;
+static int battle_msg;               /* frames of the result banner */
+static char battle_msg_text[96];
+static FF4_Rng brng;
+static uint32_t battle_frames;
+static int battle_slot;              /* party slot whose command is asked */
+static int battle_cmd_wait;          /* frames the command window has waited */
+static int battle_encounter_cooldown;
 static int erun_active;
 static int erun_wait_dialog;      /* blocked on the message box */
 static int erun_skipped;          /* actions we cannot render yet */
@@ -2005,9 +2018,57 @@ static void game_init(void)
     }
     ff4_state_init(&pg);
 
-    /* the prologue party (Baron castle): Cecil and Kain */
-    ff4_party_add(&pg, FF4_CHAR_CECIL_DK, 0);
-    ff4_party_add(&pg, FF4_CHAR_KAIN_1, 1);
+    /* the prologue party (Baron castle): Cecil and Kain, loaded from the
+     * ROM's CharProp table (ff4_party_add only sets the id) */
+    {
+        static const FF4_CharacterId start[2] = { FF4_CHAR_CECIL_DK,
+                                                  FF4_CHAR_KAIN_1 };
+        int k;
+
+        for (k = 0; k < 2; ++k) {
+            FF4_PartyMember *m;
+            const FF4_CharDef *c;
+
+            ff4_party_add(&pg, start[k], (uint8_t)k);
+            m = &pg.party[k];
+            c = ff4_char(&pdb, start[k]);
+            if (!c)
+                continue;
+            m->job = c->job;
+            m->right_handed = c->right_handed;
+            m->left_handed = c->left_handed;
+            m->level = c->level;
+            m->exp = c->exp;
+            m->exp_last_level = c->exp_last_level;
+            m->max_hp = c->hp;
+            m->hp = c->cur_hp;
+            m->max_mp = c->mp;
+            m->mp = c->cur_mp;
+            m->base_str = c->str;
+            m->base_agi = c->agi;
+            m->base_sta = c->sta;
+            m->base_int = c->intel;
+            m->base_spr = c->spr;
+            m->str = c->str;
+            m->agi = c->agi;
+            m->sta = c->sta;
+            m->int_ = c->intel;
+            m->spr = c->spr;
+            m->crit_rate = c->crit_pct;
+            m->crit_bonus = c->crit_bonus;
+            m->speed_mod = c->speed_mod;
+            /* starting equipment (CharInitEquip row) + derived stats
+             * (attack_power/def/hit - ff4_calc_stats) */
+            m->equip[FF4_EQ_RIGHT_HAND] = c->eq_right;
+            m->right_qty = c->eq_right_qty;
+            m->equip[FF4_EQ_LEFT_HAND] = c->eq_left;
+            m->left_qty = c->eq_left_qty;
+            m->equip[FF4_EQ_HEAD] = c->eq_head;
+            m->equip[FF4_EQ_BODY] = c->eq_body;
+            m->equip[FF4_EQ_FINGER] = c->eq_finger;
+            ff4_calc_stats(&pdb, m);
+        }
+    }
     pg.inventory.gil = 300;            /* the prologue purse ($16A0) */
     ff4_inventory_add(&pg.inventory, 1, 3);   /* a few potions */
     ff4_inventory_add(&pg.inventory, 2, 1);
@@ -2702,7 +2763,10 @@ static void draw_menu(SDL_Renderer *r, int ox, int oy, double z)
     int rows = 8, cols = 20;
     int row, col;
 
-    if (!menu_open)
+    /* the menu ctx is shared by the field menu and the battle command
+     * window: pmenu.open is the source of truth (menu_open was only the
+     * field flag, which left the battle commands invisible) */
+    if (!pmenu.open)
         return;
     rows = pmenu.list.count > 8 ? 8 : pmenu.list.count;
     if (pmenu.list.count > 0 && pmenu.list.count > 8)
@@ -2750,14 +2814,301 @@ static void draw_menu(SDL_Renderer *r, int ox, int oy, double z)
                      pmenu.list.rows[idx].text ? pmenu.list.rows[idx].text
                                                : "", ox, oy, z);
     }
-    /* the party's gil on the bottom border */
-    {
+    /* the party's gil on the bottom border (not in battle - the battle
+     * window is small and the monster labels live to its right) */
+    if (pmenu.screen != FF4_MENU_BATTLE_CMD) {
         char g[24];
 
         snprintf(g, sizeof g, "%ug", (unsigned)pg.inventory.gil);
         dlg_text_out(r, FF4_DLG_X + FF4_DLG_W - 8 * (int)strlen(g) - 8,
                      FF4_DLG_TOP_Y + (rows + 1) * 8, g, ox, oy, z);
     }
+}
+
+/* ================================================================== */
+/*  BATTLE SCENE                                                      */
+/*                                                                    */
+/*  The verified battle engine (test_battle) drives a real ATB loop:  */
+/*  random encounters from the field, ready-time commands, damage,    */
+/*  victory rewards and a return to the field.  The UI is drawn with  */
+/*  the WindowGfx font; monster/background *art* is the next fidelity */
+/*  step (the battle gfx blobs' layout decode is documented in        */
+/*  docs/TODO.md) - the data and the rules are the game's.            */
+/* ================================================================== */
+
+static void battle_begin(int formation)
+{
+    FF4_BattleOpts o;
+
+    if (!game_ready || formation < 0)
+        return;
+    memset(&o, 0, sizeof o);
+    o.battle_bg = 0;
+    o.music = 0;
+    /* the engine's RNG is the game's 256-byte table (never NULL) */
+    ff4_rng_init(&brng, pg.battle.rng_table);
+    ff4_rng_seed(&brng, (uint8_t)(pg.inventory.gil + frame_counter));
+    if (ff4_battle_start(&pdb, &pg, (uint8_t)formation, &o) != 0) {
+        printf("[battle] formation %d failed to start\n", formation);
+        return;
+    }
+    if (getenv("FF4_TRACE"))
+        printf("[battle] cecil atk %d def %d hit %d | m0 id %d def %d hp %d "
+               "(db def %d)\n",
+               pg.battle.party[0].attack_power, pg.battle.party[0].def,
+               pg.battle.party[0].hit_rate,
+               pg.battle.monsters[0].core.id,
+               pg.battle.monsters[0].core.def,
+               pg.battle.monsters[0].core.max_hp,
+               pdb.monsters[pg.battle.monsters[0].core.id].defense);
+    battle_active = 1;
+    battle_cmd_open = 0;
+    battle_msg = 0;
+    battle_frames = 0;
+    battle_slot = -1;
+    battle_msg_text[0] = 0;
+    printf("[battle] start formation %d: %d monsters, bg %d\n", formation,
+           (int)pg.battle.total_monsters, (int)pg.battle.battle_bg);
+}
+
+static void battle_try_encounter(void)
+{
+    int f;
+
+    if (battle_active || !game_ready || battle_encounter_cooldown > 0)
+        return;
+    if (getenv("FF4_NOBATTLES"))
+        return;
+    ++pg.world.frame_counter;
+    f = ff4_field_random_battle(&pdb, &pg);
+    if (f >= 0) {
+        battle_begin(f);
+        battle_encounter_cooldown = 120;
+    }
+}
+
+static void battle_log(const char *fmt, int a)
+{
+    snprintf(battle_msg_text, sizeof battle_msg_text, fmt, a);
+    battle_msg = 90;
+    printf("[battle] %s\n", battle_msg_text);
+}
+
+/* one frame of the battle: ATB, then the actor's turn */
+static void battle_tick(void)
+{
+    int i, ready = -1;
+    bool defeat = false;
+
+    if (!battle_active)
+        return;
+    ++battle_frames;
+    if (battle_encounter_cooldown > 0)
+        --battle_encounter_cooldown;
+    if (battle_msg > 0)
+        --battle_msg;
+
+    ff4_battle_atb(&pdb, &pg, 1);
+    if (getenv("FF4_TRACE") && battle_frames % 60 == 0) {
+        printf("[battle] f%u atb0=%u/%u ready=%d | m0 %d/%d m1 %d/%d | "
+               "cecil %d/%d\n",
+               battle_frames, pg.battle.timers[0].value,
+               pg.battle.atb_duration[0],
+               (int)ff4_battle_ready(&pg.battle, 0),
+               pg.battle.monsters[0].core.hp, pg.battle.monsters[0].core.max_hp,
+               pg.battle.monsters[1].core.hp, pg.battle.monsters[1].core.max_hp,
+               pg.battle.party[0].hp, pg.battle.party[0].max_hp);
+    }
+
+    /* monsters act on their own */
+    for (i = FF4_PARTY_MAX; i < FF4_PARTY_MAX + FF4_MONSTER_SLOTS_MAX; ++i) {
+        if (!pg.battle.present[i] || !ff4_battle_ready(&pg.battle, i))
+            continue;
+        ff4_battle_auto_command(&pg.battle, i);
+        ff4_battle_execute(&brng, &pdb, &pg, i);
+        break;
+    }
+    /* a ready character asks for a command (auto-fight on no input) */
+    if (!battle_cmd_open) {
+        for (i = 0; i < FF4_PARTY_MAX; ++i)
+            if (pg.battle.present[i] && ff4_battle_ready(&pg.battle, i)) {
+                ready = i;
+                break;
+            }
+        if (ready >= 0) {
+            if (getenv("FF4_TRACE"))
+                printf("[battle] asking slot %d (rows before %d)\n",
+                       ready, pmenu.list.count);
+            battle_slot = ready;
+            ff4_menu_open(&pdb, &pg, &pmenu, FF4_MENU_BATTLE_CMD);
+            ff4_menu_build_battle_cmds(&pdb, &pmenu.list,
+                                       &pg.battle.party[ready]);
+            battle_cmd_open = 1;
+            battle_cmd_wait = 0;
+        }
+    }
+    /* unattended play (the demo/guard): auto-fight after a while, like
+     * pressing X - the menu is not a hang */
+    if (battle_cmd_open && ++battle_cmd_wait > 90) {
+        ff4_battle_auto_command(&pg.battle, battle_slot);
+        ff4_battle_execute(&brng, &pdb, &pg, battle_slot);
+        battle_cmd_open = 0;
+        pmenu.open = 0;
+    }
+
+    ff4_battle_update_dead(&pg.battle);
+    if (ff4_battle_check_end(&pg.battle, &defeat)) {
+        if (defeat) {
+            battle_log("The party has fallen...%s", 0);
+            printf("[battle] defeat\n");
+        } else {
+            uint16_t gil = pg.inventory.gil;
+
+            ff4_battle_win_rewards(&brng, &pdb, &pg);
+            printf("[battle] victory: +%u gil\n",
+                   (unsigned)(pg.inventory.gil - gil));
+            battle_log("Victory!  +%u gil", (int)(pg.inventory.gil - gil));
+        }
+        ff4_battle_finish(&pg.battle);
+        ff4_battle_sync_back(&pg);
+        battle_active = 0;
+        battle_cmd_open = 0;
+        battle_slot = -1;
+    }
+}
+
+/* the character's confirmed battle command */
+static void battle_confirm(void)
+{
+    int cmd;
+
+    if (!battle_active || !battle_cmd_open)
+        return;
+    if (pmenu.list.count <= 0)
+        return;
+    cmd = pmenu.list.rows[pmenu.list.cursor].value;
+    ff4_battle_set_command(&pg.battle, battle_slot, (FF4_BattleCommand)cmd,
+                           0, 0xFF, 0x01);   /* first monster */
+    ff4_battle_execute(&brng, &pdb, &pg, battle_slot);
+    battle_cmd_open = 0;
+    pmenu.open = 0;
+    printf("[battle] slot %d command %d\n", battle_slot, cmd);
+}
+
+/* ---- battle drawing ---------------------------------------------- */
+
+static void battle_text(SDL_Renderer *r, int x, int y, const char *t,
+                        int ox, int oy, double z)
+{
+    int px, py;
+
+    for (px = 0; t[px]; ++px) {
+        int code;
+
+        if ((unsigned char)t[px] < 0x20 || (unsigned char)t[px] >= 0x7F)
+            continue;
+        code = ff4_ascii_to_code[(int)t[px] - 0x20];
+        if (code == 0xFF)
+            continue;
+        for (py = 0; py < 8; ++py) {
+            int row;
+
+            for (row = 0; row < 8; ++row) {
+                /* the glyph is drawn by dlg_tile at 8x8 */
+                break;
+            }
+        }
+        dlg_tile(r, code, x + px * 8, y, ox, oy, z);
+    }
+}
+
+static void battle_bar(SDL_Renderer *r, int x, int y, int w, int h,
+                       int frac, uint32_t col, int ox, int oy)
+{
+    SDL_Rect bg = { ox + (int)(x * zoom), oy + (int)(y * zoom),
+                    (int)(w * zoom), (int)(h * zoom) };
+    SDL_Rect fg = bg;
+
+    SDL_SetRenderDrawColor(r, 20, 20, 28, 255);
+    SDL_RenderFillRect(r, &bg);
+    fg.w = (int)(w * zoom * (frac < 0 ? 0 : frac > 100 ? 100 : frac) / 100.0);
+    SDL_SetRenderDrawColor(r, (col >> 16) & 0xFF, (col >> 8) & 0xFF,
+                           col & 0xFF, 255);
+    SDL_RenderFillRect(r, &fg);
+}
+
+static void draw_battle(SDL_Renderer *r)
+{
+    int ox = (win_w - (int)(vw * zoom)) / 2;
+    int oy = (win_h - (int)(vh * zoom)) / 2;
+    int i;
+
+    /* backdrop: the battle palette's own colours (provisional art; the
+     * battle background tilemap decode is the next fidelity step) */
+    {
+        SDL_Rect full = { ox, oy, (int)(vw * zoom), (int)(vh * zoom) };
+        int sky = (int)(vh * 0.55 * zoom);
+
+        SDL_SetRenderDrawColor(r, 8, 10, 24, 255);
+        SDL_RenderFillRect(r, &full);
+        SDL_SetRenderDrawColor(r, 18, 22, 44, 255);
+        SDL_RenderFillRect(r, &(SDL_Rect){ ox, oy, full.w, sky });
+        SDL_SetRenderDrawColor(r, 10, 30, 22, 255);
+        SDL_RenderFillRect(r, &(SDL_Rect){ ox, oy + sky, full.w,
+                                           full.h - sky });
+    }
+
+    /* monsters: name + HP bar */
+    for (i = 0; i < FF4_MONSTER_SLOTS_MAX; ++i) {
+        int slot = FF4_PARTY_MAX + i;
+        char line[48];
+        const FF4_Monster *m = &pg.battle.monsters[i];
+
+        if (!pg.battle.present[slot])
+            continue;
+        int mx = 180;
+        int my = 22 + i * 22;
+
+        snprintf(line, sizeof line, "%s",
+                 pdb.monsters[m->core.id].name[0]
+                     ? pdb.monsters[m->core.id].name : "Monster");
+        battle_text(r, mx, my, line, ox, oy, zoom);
+        battle_bar(r, mx, my + 10, 44, 4,
+                   m->core.max_hp ? m->core.hp * 100 / m->core.max_hp : 0,
+                   0xFF4040, ox, oy);
+    }
+
+    /* the party: name, HP/MP, ATB */
+    for (i = 0; i < FF4_PARTY_MAX; ++i) {
+        char line[48];
+        const FF4_PartyMember *m = &pg.battle.party[i];
+        int y = 150 + i * 14;
+
+        if (!pg.battle.present[i])
+            continue;
+        { const FF4_CharDef *cd = ff4_char(&pdb, m->id);
+
+          snprintf(line, sizeof line, "%s %3d/%3d",
+                   cd && cd->name[0] ? cd->name : "?", m->hp, m->max_hp); }
+        battle_text(r, 12, y, line, ox, oy, zoom);
+        battle_bar(r, 120, y + 1, 60, 4,
+                   m->max_hp ? m->hp * 100 / m->max_hp : 0, 0x40C0FF,
+                   ox, oy);
+        battle_bar(r, 186, y + 1, 40, 4,
+                   pg.battle.atb_duration[i]
+                       ? 100 - (int)((pg.battle.timers[i].value * 100) /
+                                     (pg.battle.atb_duration[i]))
+                       : 0,
+                   0xFFC040, ox, oy);
+    }
+
+    /* the command window + result banner */
+    if (battle_cmd_open) {
+        draw_menu(r, ox, oy, zoom);
+    } else if (battle_msg > 0 && battle_msg_text[0]) {
+        battle_text(r, 20, 60, battle_msg_text, ox, oy, zoom);
+    }
+    battle_text(r, 8, 4, "BATTLE", ox, oy, zoom);
 }
 
 /* ---------------------------- main -------------------------------- */
@@ -2917,7 +3268,13 @@ int main(int argc, char **argv)
                            (int)ev.key.keysym.scancode, (int)k);
                 /* F-keys by scancode (their SDLK values are masked
                  * scancodes; comparing scancodes is unambiguous) */
-                if (ev.key.keysym.scancode == SDL_SCANCODE_F5) {
+                if (ev.key.keysym.scancode == SDL_SCANCODE_F2) {
+                    if (!battle_active && !menu_open) {
+                        const char *bf = getenv("FF4_BATTLE");
+
+                        battle_begin(bf && *bf ? atoi(bf) : 0);
+                    }
+                } else if (ev.key.keysym.scancode == SDL_SCANCODE_F5) {
                     if (!msgbox_active && !menu_open)
                         game_save();
                 } else if (ev.key.keysym.scancode == SDL_SCANCODE_F9) {
@@ -2936,7 +3293,9 @@ int main(int argc, char **argv)
                         quit = 1;
                     }
                 } else if (k == SDLK_z || k == SDLK_SPACE) {
-                    if (msgbox_active) {
+                    if (battle_active) {
+                        battle_confirm();
+                    } else if (msgbox_active) {
                         if (dlg_curpage + 1 < dlg_npages) {
                             ++dlg_curpage;
                         } else {
@@ -2950,7 +3309,12 @@ int main(int argc, char **argv)
                         talk_try();
                     }
                 } else if (k == SDLK_x || k == SDLK_BACKSPACE) {
-                    if (msgbox_active) {
+                    if (battle_active && battle_slot >= 0) {
+                        ff4_battle_auto_command(&pg.battle, battle_slot);
+                        ff4_battle_execute(&brng, &pdb, &pg, battle_slot);
+                        battle_cmd_open = 0;
+                        pmenu.open = 0;
+                    } else if (msgbox_active) {
                         msgbox_active = 0;
                         dlg_on = 0;
                         event_dialog_closed();
@@ -3011,6 +3375,22 @@ int main(int argc, char **argv)
             ++party_frame;
             if (talk_cooldown > 0)
                 --talk_cooldown;
+        } else if (battle_active) {
+            static int bl = 0, bu = 0, bd = 0;
+            int nl = keys[SDL_SCANCODE_LEFT], nu = keys[SDL_SCANCODE_UP];
+            int nd = keys[SDL_SCANCODE_DOWN];
+
+            if (battle_cmd_open) {
+                if (nl && !bl) menu_feed(FF4_MENU_IN_LEFT);
+                if (nu && !bu) menu_feed(FF4_MENU_IN_UP);
+                if (nd && !bd) menu_feed(FF4_MENU_IN_DOWN);
+
+                /* Z confirms (the key event handler calls battle_confirm) */
+                if (!pmenu.open && battle_cmd_open)
+                    battle_cmd_open = 0;
+                bl = nl; bu = nu; bd = nd;
+            }
+            ++party_frame;
         } else if (msgbox_active || erun_active) {
             /* the message box and event scripts hold the party still */
             ++party_frame;
@@ -3044,6 +3424,10 @@ int main(int argc, char **argv)
                     ++move_phase;
                     if ((int)ax / 16 != ocx || (int)ay / 16 != ocy) {
                         int nc2 = (int)ay / 16 * 32 + (int)ax / 16;
+
+                        battle_try_encounter();
+                        if (battle_active)
+                            break;
                         int k;
 
                         /* $d2: the standing lane updates every step
@@ -3136,6 +3520,8 @@ int main(int argc, char **argv)
         }
 
         event_pump();
+        if (battle_active)
+            battle_tick();
 
         /* the warp curtain: apply at the midpoint (16 of 32) */
         if (warp_frames_cur >= 0) {
@@ -3172,7 +3558,9 @@ int main(int argc, char **argv)
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 0xFF);
         SDL_RenderClear(ren);
 
-        if (!in_world) {
+        if (battle_active) {
+            draw_battle(ren);
+        } else if (!in_world) {
             draw_submap_view(ren);
         } else if (whole_map) {
             draw_whole_map(ren);

@@ -203,6 +203,12 @@ def main():
     else:
         print("  13 play tour animation: FAILED")
 
+    # 14: a battle - the command window over the ATB scene
+    p = play("14_battle.png", "10:59:2,150:29:2",
+             {"FF4_WARPTO": "0", "FF4_MAPX": "14", "FF4_MAPY": "16",
+              "FF4_BATTLE": "0", "FF4_NOBATTLES": "1"}, delay=220)
+    print("  14 battle:", "ok" if p else "FAILED")
+
     if missing:
         print("\nFAILED:", ", ".join(missing))
         return 1
