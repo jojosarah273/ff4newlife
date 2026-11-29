@@ -13,10 +13,13 @@ ROM-faithful renderer:
   verified event VM (0xFF records), the real menu engine, save/load,
   scripted-input testing through real SDL events (`FF4_KEYS`).
   Guard: `tools/verify_play.py`.  Demo: `./demo.sh`.
-- **next 1 — battle rendering.** `ff4_battle_*` is verified as logic and
-  `ff4_field_battle_step` rolls encounters; the battles need the real
-  background + ATB window on top of the renderer.  This is the biggest
-  remaining "is it a game?" step.
+- **battle loop + UI: DONE** (guard `verify_battle_scene.py`).
+  **Monster stats: FIXED** — the rip's stat fields are indices into the
+  stat-group table; the loader resolves them and
+  `verify_monster_stats.py` matches 224/224 against the ROM.
+- **next 1 — battle art fidelity.** monster sprite composition
+  (`docs/RESEARCH-MONSTER-GFX.md`) and the battle background tilemap
+  (needs a real-battle VRAM capture).
 - **next 2 — NPC behaviour.** random walk, facing, speed tables, and the
   `$090a`/`$0edc` visibility rules (replacing the two hard-coded hides);
   NPC talk scripts (`npcProperties.script`) instead of plain lines.
