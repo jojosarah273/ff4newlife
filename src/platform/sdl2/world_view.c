@@ -2074,6 +2074,33 @@ static void game_init(void)
     ff4_inventory_add(&pg.inventory, 2, 1);
     menu_open = 0;
     game_ready = 1;
+
+    /* FF4_DUMP_MONSTERS=path: write the resolved monster table (the
+     * ROM-verified stat groups) and exit - the external-reference guard
+     * tools/verify_monster_stats.py compares this against the ROM. */
+    { const char *dp = getenv("FF4_DUMP_MONSTERS");
+
+      if (dp && *dp) {
+          FILE *f = fopen(dp, "w");
+          int k;
+
+          if (f) {
+              fprintf(f, "id,name,level,hp,attack,defense,mdef,"
+                         "atk_mult,atk_rate,def_mult,def_rate\n");
+              for (k = 0; k < FF4_DB_MONSTERS; ++k) {
+                  const FF4_MonsterDef *m = &pdb.monsters[k];
+
+                  fprintf(f, "%d,%s,%d,%u,%d,%d,%d,%d,%d,%d,%d\n",
+                          k, m->name, m->level, (unsigned)m->hp,
+                          m->attack, m->defense, m->magic_defense,
+                          m->atk_def_multi, m->atk_def_percent,
+                          m->def_multi, m->def_percent);
+              }
+              fclose(f);
+              printf("[dump] %d monsters -> %s\n", FF4_DB_MONSTERS, dp);
+          }
+          exit(0);
+      } }
     if (getenv("FF4_TRACE"))
         printf("[game] dialog: map0=\"%.40s\" item221=\"%s\"\n",
                pdb.map_dialog[0], ff4_item_name(&pdb, 221));

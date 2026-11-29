@@ -577,11 +577,33 @@ static void load_monsters(FF4_AssetDB *db, cJSON *obj)
             m->agility_min = (uint8_t)jint(jobj(a, "min"), 0);
             m->agility_max = (uint8_t)jint(jobj(a, "max"), 0);
         }
+        /* Resolve the three stat-group indices (MonsterProp +3/+4/+5)
+         * against monsterAttackDefense.  The battle loader
+         * (LoadMonsterStat @8ec4) indexes it 0-based: the group gives
+         * {multiplier, percent(rate), base(value)}.  Using the raw
+         * index as a stat made every early hit deal 1 damage. */
         {
-            cJSON *d = jarr(ad, i);
-            m->atk_def_base = (uint8_t)jint(jobj(d, "base"), 0);
+            cJSON *d = jarr(ad, jint(jobj(e, "attack"), 0));
+            uint8_t base = (uint8_t)jint(jobj(d, "base"), 0);
+
+            m->atk_def_base = base;
             m->atk_def_percent = (uint8_t)jint(jobj(d, "percent"), 0);
             m->atk_def_multi = (uint8_t)jint(jobj(d, "multiplier"), 0);
+            m->attack = base;
+        }
+        {
+            cJSON *d = jarr(ad, jint(jobj(e, "defense"), 0));
+
+            m->defense = (uint8_t)jint(jobj(d, "base"), 0);
+            m->def_percent = (uint8_t)jint(jobj(d, "percent"), 0);
+            m->def_multi = (uint8_t)jint(jobj(d, "multiplier"), 0);
+        }
+        {
+            cJSON *d = jarr(ad, jint(jobj(e, "magicDefense"), 0));
+
+            m->magic_defense = (uint8_t)jint(jobj(d, "base"), 0);
+            m->mdef_percent = (uint8_t)jint(jobj(d, "percent"), 0);
+            m->mdef_multi = (uint8_t)jint(jobj(d, "multiplier"), 0);
         }
         {
             int item_set = jint(jobj(e, "items"), 0xFF);

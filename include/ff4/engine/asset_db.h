@@ -136,9 +136,17 @@ typedef struct FF4_MonsterDef {
     uint8_t agility_min;     /**< monsterAgility[agility].min (ATB dur). */
     uint8_t agility_max;     /**< monsterAgility[agility].max. */
 
-    uint8_t atk_def_base;    /**< monsterAttackDefense.base. */
-    uint8_t atk_def_percent; /**< monsterAttackDefense.percent. */
-    uint8_t atk_def_multi;   /**< monsterAttackDefense.multiplier. */
+    /* The rip's attack/defense/magicDefense are INDICES into the
+     * monsterAttackDefense table (3 bytes: multiplier, percent, base).
+     * The loader resolves them: attack/defense/magic_defense above hold
+     * the base values; these hold the group's multiplier/rate. */
+    uint8_t atk_def_base;    /**< monsterAttackDefense.base (attack). */
+    uint8_t atk_def_percent; /**< monsterAttackDefense.percent (attack). */
+    uint8_t atk_def_multi;   /**< monsterAttackDefense.multiplier (attack). */
+    uint8_t def_multi;       /**< defence group multiplier. */
+    uint8_t def_percent;     /**< defence group percent (def_rate). */
+    uint8_t mdef_multi;      /**< magic-defence group multiplier. */
+    uint8_t mdef_percent;    /**< magic-defence group percent. */
 
     uint8_t drop[4];         /**< Monster item set ids (FF4_ItemId). */
     uint8_t item_rate;       /**< Drop rate. */

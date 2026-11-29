@@ -76,6 +76,9 @@ fi
 TMO=400 run world_water     python3 tools/verify_world_water.py
 TMO=400 run play             python3 tools/verify_play.py
 TMO=600 run battle_scene     python3 tools/verify_battle_scene.py
+if ! skip_if_no_rom monster_stats; then
+TMO=120 run monster_stats    python3 tools/verify_monster_stats.py
+fi
 
 if [ "${1:-}" != "quick" ]; then
     if ! skip_if_no_rom sprite_sweep; then
