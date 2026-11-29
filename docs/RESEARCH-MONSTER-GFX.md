@@ -42,3 +42,18 @@ block offsets* into that stream.  The exact block order is what
 
 Until then the battle UI draws monster names + HP bars (the rules and
 data are real; the art is the open item).
+
+## Validation lead (attempted)
+
+A 7000-frame scripted run with the existing battery save
+(`~/DEV/FF4_FROM_SOURCE/ff2.srm`) shows the save resumes **mid-story in
+the dwarf castle** (a crystal dialogue), where random battles are
+disabled — no battle appeared.  Next attempts, in order:
+
+1. walk the party out of the castle to a battle-enabled map with a
+   `FF4_ROUTE` (watch `$85`/battle id in WRAM to detect the transition);
+2. or use a different save slot / a save from a dungeon;
+3. then capture VRAM `$2400-$25FF` (battle tile slots), the mode-7
+   palette area, and the screen for the same frame — that single frame
+   settles both the battle-background layout and the monster
+   composition.
