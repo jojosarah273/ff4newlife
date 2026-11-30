@@ -382,9 +382,43 @@ void ff4_calc_stats(const FF4_AssetDB *db, FF4_PartyMember *m)
     int arrow_hand = -1;
     uint8_t wpn_acc[2] = {0, 0}, wpn_pow[2] = {0, 0};
     bool bow = false;
+    const FF4_CharDef *cdef;
+    uint8_t crit_base = 0, crit_bonus_base = 0;
 
     if (!db)
         return;
+
+    /* UpdateCharStats @9837 is a FULL recompute: LoadCharProp reloads the
+     * character, the mod-stat block is cleared, then equipment is added.
+     * Our version used to accumulate into the derived fields, so calling
+     * it twice (every menu equip change does) doubled defence, magic
+     * defence, resistances and the crit rate.  Reset everything derived
+     * from base_* + level + equip so the function is idempotent. */
+    cdef = ff4_char(db, m->id);
+    if (cdef) {
+        crit_base = cdef->crit_pct;
+        crit_bonus_base = cdef->crit_bonus;
+    }
+    m->attack_element = 0;
+    m->attack_race = 0;
+    m->attack_status = 0;
+    m->attack_mult = 0;
+    m->hit_rate = 0;
+    m->attack_power = 0;
+    m->crit_rate = crit_base;
+    m->crit_bonus = crit_bonus_base;
+    m->mag_def_mult = 0;
+    m->mag_def_rate = 0;
+    m->mag_def = 0;
+    m->strong_elements = 0;
+    m->immune_elements = 0;
+    m->weak_elements = 0;
+    m->very_weak_elements = 0;
+    m->race_defense = 0;
+    m->status_immunity = 0;
+    m->def_mult = 0;
+    m->def_rate = 0;
+    m->def = 0;
 
     /* ---- modified stats: base + EquipStatTbl rows over 5 slots ---- */
     {

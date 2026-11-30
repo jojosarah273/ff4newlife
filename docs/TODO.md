@@ -31,6 +31,14 @@ ROM-faithful renderer:
   (`MoveNPCs @c00c`), speed bits `$0901`, and the `$090a`/`$0edc`
   visibility switch rules (needs the switch table initialised, which
   depends on the game's boot event).
+- **character stat pipeline: DONE & GUARDED.** `ff4_calc_stats` is a full
+  recompute (the asm reloads CharProp and clears the mod block); it used
+  to *accumulate* derived fields, so every menu equip change doubled
+  defence.  `tools/verify_char_stats.py` recomputes the five modified
+  stats from the rip's equipment rows + the ROM's `EquipStatTbl`
+  independently, checks the derived defence/magic blocks and the clamp
+  quirk, and the dump is taken after TWO calc calls (idempotence).
+  Demonstrated failing first (def 54 vs 27), then 14/14 rows clean.
 - **next 3 — the core/platform split.** Move the playable state machine
   out of `world_view.c` into `src/engine/field_scene.c` so the null
   platform, SDL and a future Android host drive the same tick.

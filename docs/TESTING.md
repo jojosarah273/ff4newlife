@@ -18,6 +18,7 @@ failed is unproven; this file records the demonstration.
 | `world_water` | independent model merge | 0 px on 4 phases; +8/+32 cadence |
 | `play` | ROM NPC text/menu rows | caught the dead keyboard handler |
 | `battle_scene` | formation data | catches a battle that never resolves |
+| `char_stats` | independent ROM model (`EquipStatTbl` + equipment rows) | **demonstrated**: dropping the `def` reset printed `def 54 != 27` for every char; restored and 14/14 clean |
 | `monster_stats` | independent ROM decode (0x72380) | **demonstrated**: reintroducing `jarr(ad,i)` printed `engine 18 != ROM 0` for every row; reverted and 224/224 passed |
 | `sprite_sweep` | per-sprite ROM render | 338/338 NPCs, 0 mismatched |
 

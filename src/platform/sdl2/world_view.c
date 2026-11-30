@@ -2078,6 +2078,69 @@ static void game_init(void)
     /* FF4_DUMP_MONSTERS=path: write the resolved monster table (the
      * ROM-verified stat groups) and exit - the external-reference guard
      * tools/verify_monster_stats.py compares this against the ROM. */
+    /* FF4_DUMP_STATS=path: the character stat pipeline for all ids:
+     * starting CharProp + CharInitEquip, ff4_calc_stats called TWICE (it
+     * must be idempotent), and the full derived block.  The external
+     * guard tools/verify_char_stats.py recomputes it from the ROM's
+     * EquipStatTbl and the rip's equipment rows. */
+    { const char *dp = getenv("FF4_DUMP_STATS");
+
+      if (dp && *dp) {
+          FILE *f = fopen(dp, "w");
+          int k;
+
+          if (f) {
+              fprintf(f, "id,level,base_str,base_agi,base_sta,base_int,"
+                         "base_spr,eq0,eq1,eq2,eq3,eq4,"
+                         "str,agi,sta,int,spr,atk,hit,atk_mult,"
+                         "def,def_rate,def_mult,mdef,mdef_rate,mdef_mult,"
+                         "crit\n");
+              /* iterate the DB's 14 character rows (ids 01..09,0B,0E,
+               * 12,13,15 - not 1..18; ff4_char searches by id) */
+              for (k = 0; k < FF4_DB_CHARS; ++k) {
+                  FF4_PartyMember m;
+                  const FF4_CharDef *c = &pdb.chars[k];
+
+                  if (!c->id)
+                      continue;
+                  memset(&m, 0, sizeof m);
+                  m.id = c->id;
+                  m.job = c->job;
+                  m.level = c->level;
+                  m.base_str = c->str;
+                  m.base_agi = c->agi;
+                  m.base_sta = c->sta;
+                  m.base_int = c->intel;
+                  m.base_spr = c->spr;
+                  m.crit_rate = c->crit_pct;
+                  m.crit_bonus = c->crit_bonus;
+                  m.equip[FF4_EQ_RIGHT_HAND] = c->eq_right;
+                  m.equip[FF4_EQ_LEFT_HAND] = c->eq_left;
+                  m.equip[FF4_EQ_HEAD] = c->eq_head;
+                  m.equip[FF4_EQ_BODY] = c->eq_body;
+                  m.equip[FF4_EQ_FINGER] = c->eq_finger;
+                  ff4_calc_stats(&pdb, &m);
+                  ff4_calc_stats(&pdb, &m);   /* must not change */
+                  fprintf(f, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"
+                             "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"
+                             "%d\n",
+                          (int)m.id, m.level, m.base_str, m.base_agi,
+                          m.base_sta,
+                          m.base_int, m.base_spr,
+                          m.equip[0], m.equip[1], m.equip[2], m.equip[3],
+                          m.equip[4],
+                          m.str, m.agi, m.sta, m.int_, m.spr,
+                          m.attack_power, m.hit_rate, m.attack_mult,
+                          m.def, m.def_rate, m.def_mult,
+                          m.mag_def, m.mag_def_rate, m.mag_def_mult,
+                          m.crit_rate);
+              }
+              fclose(f);
+              printf("[dump] character stats -> %s\n", dp);
+          }
+          exit(0);
+      } }
+
     { const char *dp = getenv("FF4_DUMP_MONSTERS");
 
       if (dp && *dp) {
