@@ -71,9 +71,10 @@ the same code path as a human).
    as logic and `ff4_field_battle_step` rolls encounters, but battles
    render as text. Needs the battle background/ATB window on top of
    the real renderer. Then the game is genuinely a game.
-4. **NPC behaviour** — random walk, facing the player, speed tables
-   (`npc.asm`), and the `$090a`/`$0edc` visibility rules instead of the
-   two hard-coded story hides.
+4. **NPC behaviour — started.** NPC collision and talk-facing are in
+   (`verify_play.py`). Remaining: random walk (`MoveNPCs @c00c`), speed
+   bits `$0901`, and switch-based visibility (needs the boot switch
+   table).
 5. **Mode-7 world composer** — the last visual gap (underground water
    palette + the `$2400→screen` packing; see `docs/WATER-ANIM.md`).
 6. **Core/platform split** — `ff4_world` is one 3,000-line file; the

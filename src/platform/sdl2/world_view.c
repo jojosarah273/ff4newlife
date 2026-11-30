@@ -2218,6 +2218,27 @@ static int sm_npc_facing(void)
     return -1;
 }
 
+/* NPCs block the party (the ROM's CheckPlayerMove tests the NPC map;
+ * our field movement only checked tiles). */
+static int sm_npc_at(int cx, int cy)
+{
+    int i;
+
+    for (i = 0; i < sm_npc_count; ++i)
+        if (!sm_npc[i].empty && sm_npc[i].x == cx && sm_npc[i].y == cy)
+            return i;
+    return -1;
+}
+
+/* the NPC turns to face the party when spoken to (npc.asm's talk
+ * reaction; direction = opposite of the player's facing) */
+static void sm_npc_face_player(int n)
+{
+    if (n < 0 || n >= sm_npc_count)
+        return;
+    sm_npc[n].dir = (facing + 2) & 3;
+}
+
 static void talk_try(void)
 {
     int n;
@@ -2249,6 +2270,9 @@ static void talk_try(void)
     }
     printf("[talk] npc %d at (%d,%d): %.60s\n", n, sm_npc[n].x,
            sm_npc[n].y, sm_npc[n].text);
+    sm_npc_face_player(n);
+    printf("[talk] npc %d now faces %d (player facing %d)\n", n,
+           sm_npc[n].dir, facing);
     snprintf(dlg_text, sizeof dlg_text, "%s", sm_npc[n].text);
     dlg_set_text(dlg_text);
     talk_cooldown = 10;
@@ -3445,7 +3469,8 @@ int main(int argc, char **argv)
 
                 if (ncx < 0 || ncy < 0 || ncx > 31 || ncy > 31)
                     ncx = ocx, ncy = ocy;
-                if (noclip || sm_walk[ncy * 32 + ncx]) {
+                if (noclip || (sm_walk[ncy * 32 + ncx] &&
+                               sm_npc_at(ncx, ncy) < 0)) {
                     ax += dx;
                     ay += dy;
                     ++move_phase;
@@ -3549,6 +3574,11 @@ int main(int argc, char **argv)
         event_pump();
         if (battle_active)
             battle_tick();
+        { const char *dp = getenv("FF4_DUMP_POS");
+
+          if (dp && (int)frame_counter == atoi(dp))
+              printf("[pos] %d %d %d\n", (int)ax / 16, (int)ay / 16,
+                     in_world ? 1 : 0); }
 
         /* the warp curtain: apply at the midpoint (16 of 32) */
         if (warp_frames_cur >= 0) {

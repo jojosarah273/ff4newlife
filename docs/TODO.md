@@ -17,12 +17,20 @@ ROM-faithful renderer:
   **Monster stats: FIXED** — the rip's stat fields are indices into the
   stat-group table; the loader resolves them and
   `verify_monster_stats.py` matches 224/224 against the ROM.
-- **next 1 — battle art fidelity.** monster sprite composition
-  (`docs/RESEARCH-MONSTER-GFX.md`) and the battle background tilemap
-  (needs a real-battle VRAM capture).
-- **next 2 — NPC behaviour.** random walk, facing, speed tables, and the
-  `$090a`/`$0edc` visibility rules (replacing the two hard-coded hides);
-  NPC talk scripts (`npcProperties.script`) instead of plain lines.
+- **next 1 — battle art fidelity (IN PROGRESS).** A real battle capture
+  is pinned (`data/field/battle_capture/`, deterministic) and the layout
+  is established (tiles $4010, tilemap $5800/$5c00, per-scanline HDMA).
+  Direct pixel matching fails because the screen is colour-mathed;
+  `docs/RESEARCH-BATTLE-ART.md` lists the next probes (shape matching,
+  fitted gradient, CGRAM via a savestate parse).
+- **NPC behaviour: started.** NPCs now **block the party** (the ROM's
+  CheckPlayerMove tests the NPC map; our movement only checked tiles)
+  and **face the player when spoken to** (opposite of the player's
+  facing).  Both in `verify_play.py`, with the collision guard
+  demonstrated failing first.  Remaining: random-walk AI
+  (`MoveNPCs @c00c`), speed bits `$0901`, and the `$090a`/`$0edc`
+  visibility switch rules (needs the switch table initialised, which
+  depends on the game's boot event).
 - **next 3 — the core/platform split.** Move the playable state machine
   out of `world_view.c` into `src/engine/field_scene.c` so the null
   platform, SDL and a future Android host drive the same tick.

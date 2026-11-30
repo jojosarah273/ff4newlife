@@ -169,6 +169,27 @@ def main():
         if loaded != saved:
             fails.append(f"load restored {loaded}, expected {saved}")
 
+    # ---- 7: NPCs block the party and face the player when spoken to ----
+    out, _ = run("10:82:30", delay=90, shot="/tmp/play_npccol.png",
+                 extra={"FF4_MAPX": "14", "FF4_MAPY": "17",
+                        "FF4_DUMP_POS": "70"})
+    m = re.search(r"\[pos\] (\d+) (\d+) 0", out)
+    pos = m.groups() if m else None
+    print(f"npc collision: party at {pos} after walking into the NPC")
+    if pos != ("14", "17"):
+        fails.append(f"walked through the NPC (ended at {pos})")
+
+    out, _ = run("10:29:2", delay=40, shot="/tmp/play_npcface.png")
+    m = re.search(r"\[talk\] npc (\d+) now faces (\d+) \(player facing (\d+)\)",
+                  out)
+    if not m:
+        fails.append("the NPC did not react to being spoken to")
+    else:
+        n, nd, pf = map(int, m.groups())
+        print(f"npc facing: npc {n} faces {nd} (player facing {pf})")
+        if nd != ((pf + 2) & 3):
+            fails.append(f"NPC faced {nd}, expected {(pf + 2) & 3}")
+
     if fails:
         print("\nFAILURES:")
         for f in fails:

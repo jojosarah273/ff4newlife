@@ -1,0 +1,56 @@
+# Research: battle art (background + monsters)
+
+**Question:** how does the ROM lay out the battle background and the
+monster sprites, so the engine can draw real battles?
+
+## The capture (pinned)
+
+A real battle was reached by A/B-spamming the intro (the scripted
+FloatEye encounter):
+
+- `data/field/battle_capture/float_eyes_5960.png` (+ `.vram`) — the
+  battle just settled; **deterministic** (a second run reproduced it at
+  0 px).
+- `data/field/battle_capture/float_eyes_6200.png` (+ `.vram`) — the
+  settled state with the command windows.
+
+The screen shows: blue sky with clouds, a wooden plank floor, three
+FloatEye sprites, Cecil, and the two command windows
+("FloatEye 3" / "Cecil 200/200").
+
+## Established layout (from `btlgfx/ppu.asm`)
+
+- `LoadBattleBGGfx @91d2`: 3bpp background tiles → VRAM **$4010**;
+  tilemap `$5800`, flipped copy **$5c00** (0x480 bytes = 18 rows × 32
+  16-bit entries).
+- `LoadMonsterGfx @8eca` composes monster tiles into slots given by
+  `MonsterVRAMPtrs`/`BossTileCountTbl`.
+- `InitScrollHDMA` / `UpdateFlyingHDMA` drive **per-scanline BG scroll**
+  and the battle gradient.
+
+## Finding: direct pixel matching fails
+
+Decoding the VRAM tiles at $4010 as 4bpp and matching every 8x8 block of
+the capture (monster area, background area) against every VRAM tile
+under a free index→colour map produced **0 matches**.  The battle screen
+is colour-mathed (HDMA gradient / the sky), so an 8x8 block does not map
+to one palette — displayed colours differ per scanline.  libretro does
+not expose CGRAM, so a screen-side colour solution is not available.
+
+## Next probes (ordered)
+
+1. **Structural match instead of colour match**: compare *index-shape*
+   histograms (per-tile counts of each index) between the capture's
+   8x8 blocks and the VRAM tiles; shape is colour-math invariant.
+   That gives the tile indices of the monsters; then compare those
+   indices with `monsterGraphics{1..5}` banks (the rip's expanded
+   64 B/tile form) to pin the composition.
+2. **Implement the gradient**: fit a per-row gain from the capture and
+   reproduce the battle background from the rip (tiles+layout) with the
+   fitted scanline gain; guard with a tolerance, then tighten.
+3. **CGRAM access**: a debug snes9x build or a savestate parser could
+   read CGRAM directly; that would make exact validation possible
+   (savestates are zlib blobs and contain the PPU state).
+
+Until then the battle UI draws real data and rules with placeholder art
+(monster names/HP bars, a two-band backdrop).
