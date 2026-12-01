@@ -416,6 +416,116 @@ uint8_t ff4_exp_apply_db(const FF4_AssetDB *db, FF4_PartyMember *m,
     return levels;
 }
 
+/* SpellListTbl (battle_data.asm @fddd): class -> up to 3 LevelUpProp-style
+ * spell-list rows (0xFF = none).  Rows are the 13 SpellListInitial/Learned
+ * tables, verified byte-identically against the ROM by verify_spells.py. */
+static const uint8_t spell_list_tbl[16][3] = {
+    { 0xFF, 0xFF, 0xFF },   /* 00 Dark Knight */
+    { 0xFF, 0xFF, 0xFF },   /* 01 Dragoon */
+    { 0x02, 0x03, 0x04 },   /* 02 Caller (child) */
+    { 0x05, 0x06, 0xFF },   /* 03 Sage */
+    { 0xFF, 0xFF, 0xFF },   /* 04 Bard */
+    { 0x07, 0xFF, 0xFF },   /* 05 White Mage */
+    { 0xFF, 0xFF, 0xFF },   /* 06 Monk */
+    { 0xFF, 0x08, 0xFF },   /* 07 Black Mage */
+    { 0x09, 0xFF, 0xFF },   /* 08 White Mage (Porom) */
+    { 0x00, 0xFF, 0xFF },   /* 09 Paladin */
+    { 0xFF, 0xFF, 0xFF },   /* 0A Engineer */
+    { 0xFF, 0x03, 0x04 },   /* 0B Caller (adult) */
+    { 0xFF, 0x0C, 0xFF },   /* 0C Ninja */
+    { 0x0A, 0x0B, 0xFF },   /* 0D Lunarian */
+    { 0x0A, 0x0B, 0xFF },   /* 0E Pig */
+    { 0xFF, 0xFF, 0xFF },   /* 0F Golbez */
+};
+
+/* spell id ranges: white $00-$1B, summon $35-$3F, black the rest */
+static int spell_list_kind(uint8_t sp)
+{
+    if (sp <= 0x1B)
+        return 0;
+    if (sp >= 0x35 && sp <= 0x3F)
+        return 2;
+    return 1;
+}
+
+static void magic_add(FF4_MagicLists *ml, uint8_t sp)
+{
+    int kind = spell_list_kind(sp);
+    FF4_SpellSlot *list = kind == 0 ? ml->white : kind == 1 ? ml->black
+                                                            : ml->summon;
+    int i;
+
+    if (sp == 0 || sp == 0xFF)
+        return;
+    for (i = 0; i < ml->count[kind]; ++i)
+        if ((uint8_t)list[i].id == sp)
+            return;
+    if (ml->count[kind] >= FF4_SPELLS_PER_LIST)
+        return;
+    list[ml->count[kind]].id = (FF4_SpellId)sp;
+    ml->count[kind]++;
+}
+
+/* fill a character's three magic lists from the class table: the initial
+ * spells plus every learned spell at or below the current level */
+void ff4_magic_init_char(const struct FF4_AssetDB *db, FF4_GameState *g,
+                         int party_index)
+{
+    const FF4_PartyMember *m;
+    const FF4_CharDef *c;
+    uint8_t row;
+    int i, r;
+
+    if (!db || !g || party_index < 0 || party_index >= FF4_PARTY_MAX)
+        return;
+    m = &g->party[party_index];
+    if (m->id == FF4_CHAR_NONE)
+        return;
+    c = ff4_char(db, m->id);
+    if (!c)
+        return;
+    memset(&g->magic[party_index], 0, sizeof g->magic[party_index]);
+    for (r = 0; r < 3; ++r) {
+        row = spell_list_tbl[c->job & 0x0F][r];
+        if (row == 0xFF || row >= FF4_DB_LEVEL_CHARS)
+            continue;
+        for (i = 0; i < db->spell_initial_count[row]; ++i)
+            magic_add(&g->magic[party_index], db->spell_initial[row][i]);
+        for (i = 0; i < db->spell_learned_count[row]; ++i)
+            if (db->spell_learned[row][i].level <= m->level)
+                magic_add(&g->magic[party_index],
+                          db->spell_learned[row][i].spell);
+    }
+}
+
+/* learn the spells whose level was just reached */
+void ff4_magic_learn_level(const struct FF4_AssetDB *db, FF4_GameState *g,
+                           int party_index, uint8_t level)
+{
+    const FF4_PartyMember *m;
+    const FF4_CharDef *c;
+    int r, i;
+
+    if (!db || !g || party_index < 0 || party_index >= FF4_PARTY_MAX)
+        return;
+    m = &g->party[party_index];
+    if (m->id == FF4_CHAR_NONE)
+        return;
+    c = ff4_char(db, m->id);
+    if (!c)
+        return;
+    for (r = 0; r < 3; ++r) {
+        uint8_t row = spell_list_tbl[c->job & 0x0F][r];
+
+        if (row == 0xFF || row >= FF4_DB_LEVEL_CHARS)
+            continue;
+        for (i = 0; i < db->spell_learned_count[row]; ++i)
+            if (db->spell_learned[row][i].level == level)
+                magic_add(&g->magic[party_index],
+                          db->spell_learned[row][i].spell);
+    }
+}
+
 uint8_t ff4_exp_apply(FF4_PartyMember *m, uint32_t exp_gain)
 {
     /* compatibility wrapper: no table/db, so only the EXP accounting */

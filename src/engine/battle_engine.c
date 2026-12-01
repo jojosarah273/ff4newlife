@@ -699,6 +699,8 @@ void ff4_battle_win_rewards(FF4_Rng *rng, const FF4_AssetDB *db,
             continue;
         level = ff4_exp_apply_db(db, &g->party[i], exp, rng);
         if (level)
+            ff4_magic_learn_level(db, g, i, g->party[i].level);
+        if (level)
             printf("[battle] %s reached level %d\n",
                    ff4_char(db, g->party[i].id)
                        ? ff4_char(db, g->party[i].id)->name : "?",

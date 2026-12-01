@@ -2109,6 +2109,42 @@ static void game_init(void)
     /* FF4_DUMP_MONSTERS=path: write the resolved monster table (the
      * ROM-verified stat groups) and exit - the external-reference guard
      * tools/verify_monster_stats.py compares this against the ROM. */
+    /* FF4_DUMP_MAGIC=path: per-character spell lists (class table) */
+    { const char *dp = getenv("FF4_DUMP_MAGIC");
+
+      if (dp && *dp) {
+          FILE *f = fopen(dp, "w");
+          int k;
+
+          if (f) {
+              fprintf(f, "id,class,level,white,black,summon\n");
+              for (k = 0; k < FF4_DB_CHARS; ++k) {
+                  const FF4_CharDef *c = &pdb.chars[k];
+                  FF4_PartyMember m;
+                  int i, li;
+
+                  memset(&m, 0, sizeof m);
+                  m.id = c->id;
+                  m.job = c->job;
+                  m.level = c->level;
+                  pg.party[0] = m;
+                  ff4_magic_init_char(&pdb, &pg, 0);
+                  fprintf(f, "%d,%d,%d,", m.id, (int)m.job, m.level);
+                  for (li = 0; li < 3; ++li) {
+                      const FF4_SpellSlot *sp = li == 0 ? pg.magic[0].white
+                                             : li == 1 ? pg.magic[0].black
+                                                       : pg.magic[0].summon;
+                      for (i = 0; i < pg.magic[0].count[li]; ++i)
+                          fprintf(f, "%s%d", i ? "/" : "", (int)sp[i].id);
+                      fprintf(f, "%s", li < 2 ? "," : "\n");
+                  }
+              }
+              fclose(f);
+              printf("[dump] magic lists -> %s\n", dp);
+          }
+          exit(0);
+      } }
+
     /* FF4_DUMP_NPCS=path: per-map NPC visibility (x, y, gfx id, hidden)
      * computed with the ROM's InitNPCSwitch; the guard compares it with
      * an independent ROM decode of NPCProp + CheckNPCSwitch. */

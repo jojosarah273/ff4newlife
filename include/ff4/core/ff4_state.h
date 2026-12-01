@@ -405,6 +405,16 @@ void ff4_battle_queue_action(FF4_BattleState *b, const FF4_PendingAction *a);
 /** Negotiate level-up for one member, returning number of levels gained. */
 uint8_t ff4_exp_apply(FF4_PartyMember *m, uint32_t exp_gain);
 
+struct FF4_AssetDB;   /* forward: the engine type is defined in asset_db.h */
+
+/* SpellListTbl @fddd is class-indexed: fill a member's three magic lists
+ * from the initial + level-learned rows; learn_level adds the spells of
+ * a level just reached. */
+void ff4_magic_init_char(const struct FF4_AssetDB *db, FF4_GameState *g,
+                         int party_index);
+void ff4_magic_learn_level(const struct FF4_AssetDB *db, FF4_GameState *g,
+                           int party_index, uint8_t level);
+
 /* The real level-up (battle/win.asm @ef6c): applies the character's
  * LevelUpProp row - stat bits, HP/MP growth (with the RNG variance) and
  * the cumulative EXP threshold.  Returns the number of levels gained. */

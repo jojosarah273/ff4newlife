@@ -77,6 +77,9 @@ TMO=400 run world_water     python3 tools/verify_world_water.py
 TMO=400 run play             python3 tools/verify_play.py
 TMO=700 run full_game       python3 tools/verify_full_game.py
 TMO=120 run char_stats      python3 tools/verify_char_stats.py
+if ! skip_if_no_rom spells; then
+TMO=180 run spells        python3 tools/verify_spells.py
+fi
 if ! skip_if_no_rom npc_switch; then
 TMO=240 run npc_switch    python3 tools/verify_npc_switch.py
 fi
