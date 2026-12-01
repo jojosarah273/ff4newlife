@@ -298,6 +298,88 @@ void ff4_menu_open(const FF4_AssetDB *db, FF4_GameState *g, FF4_MenuCtx *m,
     }
 }
 
+/* ==================================================================== */
+/*  Item effects (menu/item.asm UseItem @a706 + ItemEffect_tbl)         */
+/*                                                                      */
+/*  The field menu accepts item ids $CE-$EA; the jump-table index is     */
+/*  `id - 0xCE`.  Implemented here (the field-usable ones):              */
+/*    00-02 ($CE-$D0)  heal HP by power*48 (never a dead/stone target)   */
+/*    03-04 ($D1-$D2)  heal MP by power*48                               */
+/*    05    ($D3)      elixir: HP and MP to max                           */
+/*    06    ($D4)      phoenix tail: revive at vitality*5, clear DEAD    */
+/*    15    ($DD)      panacea: clear status bytes 1-2                   */
+/*    17/18 ($DF/E0)   golden/silver apple: +100/+50 max HP (cap 9999)   */
+/*  The quantity is decremented BEFORE the effect (the ROM does this),   */
+/*  so a "doesn't work" use still consumes the item.                     */
+/* ==================================================================== */
+
+int ff4_item_use(const FF4_AssetDB *db, FF4_GameState *g, int party_index,
+                 uint8_t item_id)
+{
+    FF4_PartyMember *t;
+    int effect, power, amount;
+
+    if (!db || !g || party_index < 0 || party_index >= FF4_PARTY_MAX)
+        return -1;
+    t = &g->party[party_index];
+    if (t->id == FF4_CHAR_NONE)
+        return -1;
+    if (item_id < 0xCE || item_id > 0xEA)
+        return -1;
+    if (!ff4_inventory_has_item(&g->inventory, (FF4_ItemId)item_id))
+        return -1;
+
+    ff4_inventory_remove(&g->inventory, (FF4_ItemId)item_id, 1);
+    effect = item_id - 0xCE;
+    power = db->items[item_id].consumable.power;
+
+    switch (effect) {
+    case 0: case 1: case 2:            /* potions */
+        if (t->status[0] & (FF4_ST1_DEAD | FF4_ST1_STONE))
+            return 0;                  /* consumed, no effect */
+        amount = power * 48;
+        t->hp = (uint16_t)((t->hp + amount > t->max_hp)
+                               ? t->max_hp : t->hp + amount);
+        break;
+    case 3: case 4:                    /* ethers */
+        if (t->status[0] & (FF4_ST1_DEAD | FF4_ST1_STONE))
+            return 0;
+        amount = power * 48;
+        t->mp = (uint16_t)((t->mp + amount > t->max_mp)
+                               ? t->max_mp : t->mp + amount);
+        break;
+    case 5:                            /* elixir */
+        t->hp = t->max_hp;
+        t->mp = t->max_mp;
+        break;
+    case 6:                            /* phoenix tail */
+        if (!(t->status[0] & FF4_ST1_DEAD))
+            return 0;                  /* consumed, "not necessary" */
+        amount = t->sta * 5;
+        t->hp = (uint16_t)(amount > t->max_hp ? t->max_hp : amount);
+        t->status[0] &= (uint8_t)~FF4_ST1_DEAD;
+        break;
+    case 15:                           /* panacea */
+        t->status[0] &= (uint8_t)~FF4_ST1_DEAD;   /* the asm clears byte 1 */
+        t->status[1] &= 0x7F;
+        t->status[2] = 0;
+        t->status[3] = 0;
+        break;
+    case 17:                           /* golden apple */
+        t->max_hp = (uint16_t)(t->max_hp + 100 > 9999 ? 9999
+                                                      : t->max_hp + 100);
+        break;
+    case 18:                           /* silver apple */
+        t->max_hp = (uint16_t)(t->max_hp + 50 > 9999 ? 9999
+                                                     : t->max_hp + 50);
+        break;
+    default:
+        /* battle-only or unimplemented effects: consumed, no field use */
+        break;
+    }
+    return 0;
+}
+
 FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
                               FF4_MenuCtx *m, FF4_MenuInput input)
 {
@@ -364,6 +446,16 @@ FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
                        m->screen == FF4_MENU_SELECT;
             res.value = m->list.rows[m->list.cursor].value;
 
+            /* ITEM: use the confirmed item on the selected member */
+            if (m->screen == FF4_MENU_ITEM) {
+                int item = m->list.rows[m->list.cursor].value;
+
+                if (item >= 0xCE && item <= 0xEA)
+                    ff4_item_use(db, g, m->party_index, (uint8_t)item);
+                ff4_menu_build_inventory(db, g, &m->list);
+                res.changed = true;
+                break;
+            }
             /* EQUIP: the confirmed row is the item for the slot in
              * m->value.  The equipped item lives in the bag in FF4, so
              * swap it (remove the new one, return the old), then

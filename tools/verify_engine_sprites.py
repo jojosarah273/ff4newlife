@@ -144,7 +144,14 @@ def main(argv):
     cell_count = {}
     for n in npcs:
         cell_count[(n["x"], n["y"])] = cell_count.get((n["x"], n["y"]), 0) + 1
+    # CheckNPCSwitch: the engine hides NPCs whose graphic-id switch bit is
+    # clear in the boot table.  The reference must apply the same rule, or
+    # every legitimately hidden NPC counts as a mismatch.
+    from ff4_palette_truth import INIT_NPC_SWITCH
     for i, n in enumerate(npcs):
+        gfx = n["gfx_id"]
+        if not ((INIT_NPC_SWITCH[gfx >> 3] >> (gfx & 7)) & 1):
+            continue
         sx = ox + (n["x"] * 16 - cam_x)
         sy = oy + (n["y"] * 16 - cam_y)
         # only compare sprites fully inside the viewport (the engine clips at

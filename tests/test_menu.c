@@ -335,6 +335,81 @@ static void test_equip_roundtrip(const FF4_AssetDB *db)
     }
 }
 
+/* Item-use effects (menu/item.asm UseItem): the field menu accepts
+ * $CE-$EA, heals are power*48, the bag decrements FIRST (a no-op use is
+ * still consumed), phoenix tail revives at vitality*5, panacea clears
+ * the status bytes, apples raise max HP with the 9999 cap. */
+static void test_item_use(const FF4_AssetDB *db)
+{
+    FF4_GameState g;
+    FF4_PartyMember *m;
+    int power;
+
+    ff4_state_init(&g);
+    ff4_party_add(&g, FF4_CHAR_CECIL_DK, 0);
+    m = &g.party[0];
+    m->max_hp = 200; m->hp = 10;
+    m->max_mp = 50;  m->mp = 0;
+    m->sta = 11;
+
+    /* Cure1 ($CE): power 2 -> +96 HP, one consumed */
+    power = db->items[0xCE].consumable.power;
+    CHECK(power == 2);
+    ff4_inventory_add(&g.inventory, 0xCE, 2);
+    CHECK(ff4_item_use(db, &g, 0, 0xCE) == 0);
+    CHECK(m->hp == 10 + power * 48);
+    CHECK(ff4_inventory_find(&g.inventory, 0xCE) >= 0);
+    CHECK(g.inventory.slots[ff4_inventory_find(&g.inventory, 0xCE)].quantity == 1);
+
+    /* Cure2 ($CF): power 10 -> +480, clamped to max */
+    ff4_inventory_add(&g.inventory, 0xCF, 1);
+    ff4_item_use(db, &g, 0, 0xCF);
+    CHECK(m->hp == m->max_hp);
+
+    /* Ether1 ($D1): power 1 -> +48 MP */
+    ff4_inventory_add(&g.inventory, 0xD1, 1);
+    ff4_item_use(db, &g, 0, 0xD1);
+    CHECK(m->mp == 48);
+
+    /* Elixir ($D3): full HP/MP */
+    m->hp = 1; m->mp = 1;
+    ff4_inventory_add(&g.inventory, 0xD3, 1);
+    ff4_item_use(db, &g, 0, 0xD3);
+    CHECK(m->hp == m->max_hp && m->mp == m->max_mp);
+
+    /* Phoenix tail ($D4): only a dead member is revived, at vitality*5 */
+    m->hp = 0;
+    m->status[0] |= FF4_ST1_DEAD;
+    ff4_inventory_add(&g.inventory, 0xD4, 1);
+    ff4_item_use(db, &g, 0, 0xD4);
+    CHECK(m->hp == m->sta * 5);
+    CHECK(!(m->status[0] & FF4_ST1_DEAD));
+
+    /* Panacea ($DD): clears the status bytes; still consumed when fine */
+    m->status[1] = 0xFF;
+    m->status[2] = 0xFF;
+    ff4_inventory_add(&g.inventory, 0xDD, 1);
+    ff4_item_use(db, &g, 0, 0xDD);
+    CHECK(m->status[1] == 0x7F && m->status[2] == 0);
+
+    /* a potion on a dead member is consumed but does nothing */
+    m->hp = 0;
+    m->status[0] |= FF4_ST1_DEAD;
+    ff4_inventory_add(&g.inventory, 0xCE, 1);
+    {
+        int before = g.inventory.slots[ff4_inventory_find(&g.inventory,
+                                                          0xCE)].quantity;
+        ff4_item_use(db, &g, 0, 0xCE);
+        CHECK(m->hp == 0);
+        CHECK(g.inventory.slots[ff4_inventory_find(&g.inventory,
+                                                   0xCE)].quantity
+              == before - 1);
+    }
+
+    /* not owned -> refused (no side effect) */
+    CHECK(ff4_item_use(db, &g, 0, 0xD0) == -1);
+}
+
 int main(int argc, char **argv)
 {
     FF4_AssetDB db;
@@ -350,6 +425,7 @@ int main(int argc, char **argv)
     test_magic_tabs(&db);
     test_equip(&db);
     test_equip_roundtrip(&db);
+    test_item_use(&db);
     test_battle_cmds(&db);
     test_shop(&db);
     test_format(&db);

@@ -19,6 +19,8 @@ commit.
 | battle loop (encounters, ATB, commands, victory) | done | `battle_scene` |
 | monster stats | done | `monster_stats` |
 | NPC collision + talk-facing | done | `play` |
+| NPC switch visibility (`CheckNPCSwitch`) | done | `npc_switch` |
+| menu equip actions | done | `ctest` |
 | save / load | done | `play` |
 
 ## Next milestones, in order
@@ -29,11 +31,15 @@ commit.
    a potion through `ff4_menu_input` and check HP/status/inventory, then
    verify the ammunition count decrement; compare the healed amount to an
    independent ROM model (power + variance).
-2. **NPC switch visibility** — `CheckNPCSwitch @c3ef` reads
-   `npc_switches[$12E0 + (switch0>>3) + 0x20*(world)]` bit
-   `switch0 & 7`; needs the boot switch table (`initNPCSwitch` from the
-   ROM) to be loaded so a new game shows the right cast.  Guard: engine
-   visibility vs an independent ROM decode for all 383 maps / 1223 NPCs.
+2. ~~NPC switch visibility~~ **DONE.** `CheckNPCSwitch @c3ef`:
+   visible = bit (gfx_id & 7) of `npc_switches[(gfx_id>>3) +
+   0x20*($1701)]`, with the boot table `InitNPCSwitch` (64 bytes).
+   The `.npc` files now carry the graphic id (9th field); the engine
+   applies the rule (775 visible / 448 hidden).  Guard
+   `tools/verify_npc_switch.py`: 1223/1223 records match an independent
+   ROM decode (table found byte-identically), demonstrated failing by
+   ignoring the switch.  The sprite sweep's reference applies the same
+   rule (223 testable NPCs, 0 mismatched).
 3. **Battle art** — the pinned capture
    (`data/field/battle_capture/`) proves the battle screen; the
    background is colour-mathed.  Probes in `docs/RESEARCH-BATTLE-ART.md`

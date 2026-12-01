@@ -66,6 +66,19 @@ ROM_PATH = ROOT / "ff2.smc" if (ROOT / "ff2.smc").exists() else ROOT / "ff2-debu
 
 MAP_SPRITE_PAL = 0x68000
 MAP_PROP = 0xA9C84
+# InitNPCSwitch (field/data/init_npc_switch.asm): the boot values of the
+# 512 NPC visibility switch bits.  CheckNPCSwitch(gfx_id) =
+# (table[(gfx_id >> 3) + 0x20*$1701] >> (gfx_id & 7)) & 1.
+INIT_NPC_SWITCH = bytes([
+    0xDB, 0xFE, 0xFC, 0xF3, 0xBF, 0xE4, 0xFF, 0xFF,
+    0x1E, 0xF8, 0xFF, 0xFF, 0x03, 0x7C, 0x1C, 0x67,
+    0x0D, 0xB8, 0xFC, 0xFE, 0xD2, 0xFF, 0xFF, 0xBF,
+    0x6F, 0xB1, 0xFF, 0xFF, 0x7E, 0xED, 0xDB, 0x8D,
+    0xFF, 0x3D, 0xC0, 0x2F, 0xDC, 0x0D, 0xDE, 0xEF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0x3F, 0x4F, 0xFF, 0xFF,
+    0xFF, 0xEF, 0xFD, 0x83, 0xFF, 0xFF, 0xFC, 0xFD,
+    0xFF, 0x6F, 0xFF, 0x7E, 0x3F, 0xFF, 0xFF, 0xFF])
+
 NPC_PROP_PTRS = 0x98000
 NPC_PROP = 0x98300
 NPC_GFX_ID = 0x97000
@@ -523,10 +536,13 @@ def export_npc_files(rom, outdir=None, maps=None):
             sheet = rom.npc_gfx_id(n["gfx_id"])
             text = dlg[i] if i < len(dlg) else ""
             text = (text or "").replace("\\n", " ").replace("\\t", " ").replace("\n", " ")
-            # direction: ($0909) facing; anim flag: keep 1 for animated NPCs
-            lines.append("%d %d %d %d %d %d %d %d\t%s\n" % (
+            # direction: ($0909) facing; anim flag: keep 1 for animated NPCs.
+            # The 9th field is the NPC PROP graphic id: CheckNPCSwitch uses
+            # it as the switch byte (npc.asm @c198: $0907 = NPCProp byte 0,
+            # then CheckNPCSwitch($0907) -> $090b visibility).
+            lines.append("%d %d %d %d %d %d %d %d %d\t%s\n" % (
                 n["x"], n["y"], n["facing"], entries[slot], sheet,
-                1 if n["byte1_hi"] else 0, n["speed"], 1, text))
+                1 if n["byte1_hi"] else 0, n["speed"], 1, n["gfx_id"], text))
         (outdir / f"{map_id}.npc").write_text("".join(lines))
         done += 1
     return done

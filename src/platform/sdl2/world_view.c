@@ -362,8 +362,25 @@ static uint8_t sm_dirs[1024];      /* allowed directions per cell (0x0F = all) *
 
 /* --- NPCs (data/submaps/<id>.npc): "x y dir pal sheet<TAB>text" --- */
 #define SM_NPC_MAX 32
+/* InitNPCSwitch (field/data/init_npc_switch.asm, ROM 0x?): the boot
+ * values of the 512 NPC visibility switch bits.  CheckNPCSwitch
+ * (@c3ef) tests bit (gfx_id & 7) of npc_switches[(gfx_id >> 3) +
+ * 0x20*($1701 or $0fe5<0)].  Keep this byte-identical to the ROM - the
+ * guard tools/verify_npc_switch.py checks it. */
+static const uint8_t init_npc_switch[64] = {
+    0xDB, 0xFE, 0xFC, 0xF3, 0xBF, 0xE4, 0xFF, 0xFF,
+    0x1E, 0xF8, 0xFF, 0xFF, 0x03, 0x7C, 0x1C, 0x67,
+    0x0D, 0xB8, 0xFC, 0xFE, 0xD2, 0xFF, 0xFF, 0xBF,
+    0x6F, 0xB1, 0xFF, 0xFF, 0x7E, 0xED, 0xDB, 0x8D,
+    0xFF, 0x3D, 0xC0, 0x2F, 0xDC, 0x0D, 0xDE, 0xEF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0x3F, 0x4F, 0xFF, 0xFF,
+    0xFF, 0xEF, 0xFD, 0x83, 0xFF, 0xFF, 0xFC, 0xFD,
+    0xFF, 0x6F, 0xFF, 0x7E, 0x3F, 0xFF, 0xFF, 0xFF
+};
+static uint8_t npc_switches[64];
+
 static struct SmNpc {
-    int x, y, dir, pal, sheet;
+    int x, y, dir, pal, sheet, gfx_id;
     int pal_raw;                   /* raw palette field (0-3) from .npc file */
     int pal_fix;                   /* absolute palette, -1 = use computed or pal + shift */
     int empty;
@@ -1412,27 +1429,38 @@ static void sm_npc_load(int id)
     if (!f)
         return;
     while (n < SM_NPC_MAX && fgets(line, sizeof line, f)) {
-        int fld[8];
+        int fld[9];
         char *tab = strchr(line, '\t');
         int k, got = 0;
 
-        for (k = 0; k < 8; ++k)
+        for (k = 0; k < 9; ++k)
             fld[k] = 0;
-        if (sscanf(line, "%d %d %d %d %d %d %d %d",
-                   &fld[0], &fld[1], &fld[2], &fld[3], &fld[4],
-                   &fld[5], &fld[6], &fld[7]) == 8)
-            got = 1;
-        if (!got)
-            continue;
+        { int nf = sscanf(line, "%d %d %d %d %d %d %d %d %d",
+                          &fld[0], &fld[1], &fld[2], &fld[3], &fld[4],
+                          &fld[5], &fld[6], &fld[7], &fld[8]);
+
+          got = nf;                 /* number of fields parsed (8 or 9) */
+          if (got < 8)
+              continue; }
         sm_npc[n].x = fld[0];
         sm_npc[n].y = fld[1];
         sm_npc[n].dir = fld[2];
         sm_npc[n].pal = fld[3];          /* ABSOLUTE npcPalettes index */
         sm_npc[n].sheet = fld[4];
+        sm_npc[n].gfx_id = got >= 9 ? fld[8] : -1;
         sm_npc[n].random = fld[5];
         sm_npc[n].speed = fld[6];
         sm_npc[n].animated = fld[7];
         sm_npc[n].empty = npc_is_hidden(id, fld[0], fld[1]);
+        /* CheckNPCSwitch: gfx_id is the switch byte; $1701 (our trigger
+         * group) selects the upper 0x20 switch bytes */
+        if (!sm_npc[n].empty && sm_npc[n].gfx_id >= 0) {
+            int gi = sm_npc[n].gfx_id;
+            int idx = (gi >> 3) + (sm_trig_group ? 0x20 : 0);
+
+            if (!((npc_switches[idx & 0x3F] >> (gi & 7)) & 1))
+                sm_npc[n].empty = 1;
+        }
         sm_npc[n].built = 0;
         if (tab) {
             char *nl = strchr(tab, '\n');
@@ -2072,12 +2100,38 @@ static void game_init(void)
     pg.inventory.gil = 300;            /* the prologue purse ($16A0) */
     ff4_inventory_add(&pg.inventory, 1, 3);   /* a few potions */
     ff4_inventory_add(&pg.inventory, 2, 1);
+    memcpy(npc_switches, init_npc_switch, sizeof npc_switches);
     menu_open = 0;
     game_ready = 1;
 
     /* FF4_DUMP_MONSTERS=path: write the resolved monster table (the
      * ROM-verified stat groups) and exit - the external-reference guard
      * tools/verify_monster_stats.py compares this against the ROM. */
+    /* FF4_DUMP_NPCS=path: per-map NPC visibility (x, y, gfx id, hidden)
+     * computed with the ROM's InitNPCSwitch; the guard compares it with
+     * an independent ROM decode of NPCProp + CheckNPCSwitch. */
+    { const char *dp = getenv("FF4_DUMP_NPCS");
+
+      if (dp && *dp) {
+          FILE *f = fopen(dp, "w");
+          int m, i;
+
+          if (f) {
+              fprintf(f, "map,x,y,gfx,hidden\n");
+              for (m = 0; m < 384; ++m) {
+                  sm_trig_group = 0;
+                  sm_npc_load(m);
+                  for (i = 0; i < sm_npc_count; ++i)
+                      fprintf(f, "%d,%d,%d,%d,%d\n", m, sm_npc[i].x,
+                              sm_npc[i].y, sm_npc[i].gfx_id,
+                              sm_npc[i].empty ? 1 : 0);
+              }
+              fclose(f);
+              printf("[dump] npc visibility -> %s\n", dp);
+          }
+          exit(0);
+      } }
+
     /* FF4_DUMP_LEVELUP=path: walk every character from its starting level
      * to 69 through the REAL level-up path (LevelUpProp growth + the
      * cumulative EXP thresholds) with a deterministic RNG (table[i]=i),

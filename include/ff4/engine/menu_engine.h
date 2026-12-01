@@ -108,6 +108,15 @@ void ff4_menu_open(const FF4_AssetDB *db, FF4_GameState *g, FF4_MenuCtx *m,
 FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
                               FF4_MenuCtx *m, FF4_MenuInput input);
 
+/**
+ * Use a field-usable consumable ($CE-$EA) on a party member
+ * (menu/item.asm UseItem).  Decrements the bag first (the ROM does),
+ * applies the effect, returns 0 on success and -1 when the item is not
+ * owned / out of range.
+ */
+int ff4_item_use(const FF4_AssetDB *db, FF4_GameState *g, int party_index,
+                 uint8_t item_id);
+
 /* ==================================================================== */
 /*  Row builders (also usable directly)                                 */
 /* ==================================================================== */
