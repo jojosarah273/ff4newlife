@@ -112,6 +112,8 @@ static uint32_t battle_frames;
 static int battle_slot;              /* party slot whose command is asked */
 static int battle_cmd_wait;          /* frames the command window has waited */
 static int battle_encounter_cooldown;
+static int world_steps;                    /* steps since the last check */
+static uint8_t world_rng_state = 0x5A;     /* deterministic LCG for pacing */
 static int erun_active;
 static int erun_wait_dialog;      /* blocked on the message box */
 static int erun_skipped;          /* actions we cannot render yet */
@@ -3129,6 +3131,26 @@ static void battle_log(const char *fmt, int a)
     printf("[battle] %s\n", battle_msg_text);
 }
 
+/* world-map encounters: the ROM keeps per-world formation groups
+ * (battleGroupWorld: 3 groups x 8 formations).  The exact trigger
+ * pacing lives in worldTriggers; until that is decoded we pace with a
+ * step counter (documented approximation) so the world is playable. */
+static void world_try_encounter(void)
+{
+    int n;
+
+    if (battle_active || !game_ready || battle_encounter_cooldown > 0 ||
+        getenv("FF4_NOBATTLES"))
+        return;
+    world_rng_state = (uint8_t)(world_rng_state * 37 + 11);
+    n = 24 + (world_rng_state % 40);
+    if (++world_steps < n)
+        return;
+    world_steps = 0;
+    if (cur < FF4_DB_BATTLE_GROUPS_WORLD)
+        battle_begin(pdb.formation_groups_world[cur][world_rng_state & 7]);
+}
+
 /* one frame of the battle: ATB, then the actor's turn */
 static void battle_tick(void)
 {
@@ -3750,6 +3772,7 @@ int main(int argc, char **argv)
                     world_passable(cellx, celly)) {
                     ax += dx; ay += dy;
                     ++move_phase;
+                    world_try_encounter();
                 }
             }
             ++party_frame;            /* $7b free-run */
@@ -3864,7 +3887,9 @@ int main(int argc, char **argv)
             shot_taken = 1;
             quit = 1;              /* the shot harness is bounded */
         }
-        SDL_Delay(16);            /* ~60 fps */
+        if (!getenv("FF4_FAST"))
+            SDL_Delay(16);        /* ~60 fps; FF4_FAST runs the loop flat
+                                   * out for endurance tests */
     }
 
     free(vbuf);

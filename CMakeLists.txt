@@ -131,6 +131,14 @@ if(SDL2_ttf_FOUND)
   target_link_libraries(ff4_world PRIVATE SDL2_ttf::SDL2_ttf)
   target_compile_definitions(ff4_world PRIVATE FF4_HAVE_SDL2_TTF=1)
 endif()
+# the game: one executable that boots the whole thing (same sources)
+add_executable(ff4 src/platform/sdl2/world_view.c
+                   src/platform/sdl2/sdl_render.c)
+target_link_libraries(ff4 PRIVATE ff4_core SDL2::SDL2)
+if(SDL2_ttf_FOUND)
+  target_link_libraries(ff4 PRIVATE SDL2_ttf::SDL2_ttf)
+  target_compile_definitions(ff4 PRIVATE FF4_HAVE_SDL2_TTF=1)
+endif()
 
 # ---- sprite/physics rule validation (needs the ROM) ----
 add_executable(test_world_rules tests/test_world_rules.c)

@@ -2,6 +2,7 @@
 # ff4newlife demo launcher.
 #
 #   ./demo.sh            build (if needed) and run the headless demo tour
+#   ./tools/build_from_rom.sh [rom]   extract everything from a ROM and build
 #   ./demo.sh --play     open a window and play the field scene
 #
 # The headless tour writes /tmp/ff4demo/ (screenshots + an animated GIF
@@ -18,6 +19,7 @@ if [ ! -x build/ff4_world ]; then
 fi
 
 if [ "$1" = "--play" ]; then
+    if [ -x build/ff4 ]; then exec ./build/ff4; fi
     exec ./build/ff4_world
 fi
 
