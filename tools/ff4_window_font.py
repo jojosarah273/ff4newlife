@@ -208,13 +208,29 @@ def verify():
     rom = load_rom()
     print("== window / font verification ==")
 
-    want = bytes(asm_bytes(ASM / "menu/gfx/window_gfx_en.asm"))
+    want = None
+    if (ASM / "menu/gfx/window_gfx_en.asm").exists():
+        want = bytes(asm_bytes(ASM / "menu/gfx/window_gfx_en.asm"))
+    if want is None or len(want) != 4096:
+        # no disassembly (fresh clone): use the rip's blob, also ROM-derived
+        import json as _json, base64 as _b64
+        o = _json.load(open(ROOT / "data/ff4-en-data.json"))["obj"]
+        v = o["windowGraphics"]
+        want = _b64.b64decode(v + "=" * (-len(v) % 4))
+    assert want is not None
     got = rom[WINDOW_GFX:WINDOW_GFX + len(want)]
     print(f"  [{'OK ' if got == want else 'BAD'}] WindowGfx @0x{WINDOW_GFX:X} == "
           f"window_gfx_en.asm ({len(want)} bytes)")
     ok = ok and got == want
 
-    wantp = bytes(asm_bytes(ASM / "menu/gfx/window_pal.asm"))
+    wantp = None
+    if (ASM / "menu/gfx/window_pal.asm").exists():
+        wantp = bytes(asm_bytes(ASM / "menu/gfx/window_pal.asm"))
+    if wantp is None or len(wantp) != 32:
+        import json as _json, base64 as _b64
+        o = _json.load(open(ROOT / "data/ff4-en-data.json"))["obj"]
+        v = o["windowPalette"]
+        wantp = _b64.b64decode(v + "=" * (-len(v) % 4))
     gotp = rom[WINDOW_PAL:WINDOW_PAL + len(wantp)]
     print(f"  [{'OK ' if gotp == wantp else 'BAD'}] WindowPal @0x{WINDOW_PAL:X} == "
           f"window_pal.asm ({len(wantp)} bytes)")

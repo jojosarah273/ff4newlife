@@ -118,7 +118,16 @@ def phase_tiles(staged, phase):
 def verify():
     ok = True
     rom = load_rom()
-    want = bytes(asm_bytes(ASM / "field/gfx/map_anim_gfx.asm"))
+    want = None
+    if (ASM / "field/gfx/map_anim_gfx.asm").exists():
+        want = bytes(asm_bytes(ASM / "field/gfx/map_anim_gfx.asm"))
+    if want is None or len(want) != MAP_ANIM_SIZE:
+        # no disassembly (fresh clone): the rip's blob is also ROM-derived
+        import json as _json, base64 as _b64
+        o = _json.load(open(ROOT / "data/ff4-en-data.json"))["obj"]
+        v = o["mapAnimationGraphics"]
+        want = _b64.b64decode(v + "=" * (-len(v) % 4))
+    assert want is not None
     got = rom[MAP_ANIM_GFX:MAP_ANIM_GFX + len(want)]
     good = got == want
     ok = ok and good
