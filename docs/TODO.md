@@ -39,6 +39,14 @@ ROM-faithful renderer:
   independently, checks the derived defence/magic blocks and the clamp
   quirk, and the dump is taken after TWO calc calls (idempotence).
   Demonstrated failing first (def 54 vs 27), then 14/14 rows clean.
+- **level-up / EXP: DONE & GUARDED.** `ff4_exp_apply_db` ports
+  `LevelUp @f02e` + `LevelUpHPMP @f0cd`: the per-character LevelUpProp
+  row (stat bits with the amount-7 "lowers by 1" quirk, HP/MP gains with
+  the RNG variance and caps 9999/999) and the cumulative EXP thresholds.
+  The battle win rewards now use it.  `tools/verify_levelup.py`: the 13
+  tables are byte-identical in the ROM, and 740/740 level rows replay
+  against an independent python model (RNG included).  Demonstrated
+  failing first (HP 421 vs 409 with a wrong shift), then clean.
 - **next 3 — the core/platform split.** Move the playable state machine
   out of `world_view.c` into `src/engine/field_scene.c` so the null
   platform, SDL and a future Android host drive the same tick.

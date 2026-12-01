@@ -11,6 +11,8 @@
 
 #include "ff4/core/ff4_types.h"
 #include "ff4/core/ff4_state.h"
+#include "ff4/core/ff4_math.h"
+#include "ff4/engine/asset_db.h"
 
 /* ------------------------------------------------------------------ */
 /*  Internal helpers                                                   */
@@ -275,18 +277,152 @@ void ff4_battle_queue_action(FF4_BattleState *b, const FF4_PendingAction *a)
 /*  Experience                                                         */
 /* ------------------------------------------------------------------ */
 
+/* LevelUpPropPtrs (battle_data.asm @b500): char id -> (row, base level).
+ * The table is 20 words; each is LevelUpProp_<row> shifted so that the
+ * character's own level 1 maps to its initial level row.  The rows are
+ * the 13 unique tables the rip exposes as LevelUpPropLow/High.  This
+ * mapping is verified against the ROM by tools/verify_levelup.py. */
+typedef struct LevelUpMap { uint8_t row, base; } LevelUpMap;
+static const LevelUpMap levelup_map[20] = {
+    { 0, 10 },  /* 01 Cecil (dark knight) */
+    { 1, 10 },  /* 02 Kain */
+    { 2,  1 },  /* 03 Rydia (child) */
+    { 3, 20 },  /* 04 Tellah */
+    { 4,  5 },  /* 05 Edward */
+    { 5, 10 },  /* 06 Rosa */
+    { 6, 10 },  /* 07 Yang */
+    { 7, 10 },  /* 08 Palom */
+    { 8, 10 },  /* 09 Porom */
+    { 3, 20 },  /* 0A Tellah (2nd) */
+    { 9,  1 },  /* 0B Cecil (paladin) */
+    { 3, 20 },  /* 0C Tellah (3rd) */
+    { 6, 10 },  /* 0D Yang (2nd) */
+    { 10, 20 }, /* 0E Cid */
+    { 1, 10 },  /* 0F Kain (2nd) */
+    { 5, 10 },  /* 10 Rosa (2nd) */
+    { 2,  1 },  /* 11 Rydia (adult) */
+    { 11, 25 }, /* 12 Edge */
+    { 12, 50 }, /* 13 FuSoYa */
+    { 1, 10 },  /* 14 Kain (3rd) */
+};
+
+/* the char id -> LevelUpProp row/base mapping (for callers that walk the
+ * table, e.g. the guards) */
+uint8_t ff4_levelup_row(uint8_t char_id, uint8_t *base)
+{
+    if (char_id == 0 || char_id > 20)
+        return 0xFF;
+    if (base)
+        *base = levelup_map[char_id - 1].base;
+    return levelup_map[char_id - 1].row;
+}
+
+/* EXP delta of the character's next level (0 when the tables end) */
+uint32_t ff4_exp_delta(const FF4_AssetDB *db, const FF4_PartyMember *m)
+{
+    const FF4_LevelUpEntry *e;
+    uint8_t base = 0, row;
+
+    if (!db || !m || m->id == 0 || m->id > 20)
+        return 0;
+    row = ff4_levelup_row(m->id, &base);
+    if (m->level < base || m->level >= 70)
+        return 0;
+    e = ff4_level_entry(db, row, (uint8_t)(m->level - base + 1));
+    return ff4_level_exp(e);
+}
+
+/* LevelUp @f02e + LevelUpHPMP @f0cd:
+ *   flags = (entry.stats << 3) | (entry.stat_mod & 7); amount = stat_mod
+ *   each set stat bit adds `amount`, EXCEPT amount 7 which LOWERS it by 1
+ *   (min 1); cap 99.  HP += hp + RandXA(0, hp>>3), cap 9999;
+ *   MP += (mp&0x1f) + RandXA(0, (mp&0x1f)>>3), cap 999. */
+static void levelup_apply(const FF4_AssetDB *db, FF4_PartyMember *m,
+                          const FF4_LevelUpEntry *e, FF4_Rng *rng)
+{
+    uint8_t flags = (uint8_t)((e->stats << 3) | (e->stat_mod & 7));
+    int amount = e->stat_mod & 7;
+    int s, hp, mp;
+    uint8_t *bases[5];
+    int i;
+
+    bases[0] = &m->base_str;
+    bases[1] = &m->base_agi;
+    bases[2] = &m->base_sta;
+    bases[3] = &m->base_int;
+    bases[4] = &m->base_spr;
+    for (s = 0; s < 5; ++s) {
+        if (!(flags & (0x80 >> s)))
+            continue;
+        if (amount == 7) {
+            if (*bases[s] > 1)
+                --*bases[s];
+        } else {
+            i = *bases[s] + amount;
+            *bases[s] = (uint8_t)(i > 99 ? 99 : i);
+        }
+    }
+
+    hp = e->hp + ff4_rng_range(rng, 0, e->hp >> 3);
+    i = m->max_hp + hp;
+    m->max_hp = (uint16_t)(i > 9999 ? 9999 : i);
+    m->hp = m->max_hp;                 /* the game restores on level-up */
+
+    mp = (e->mp & 0x1F) + ff4_rng_range(rng, 0, (e->mp & 0x1F) >> 3);
+    i = m->max_mp + mp;
+    m->max_mp = (uint16_t)(i > 999 ? 999 : i);
+    m->mp = m->max_mp;
+
+    /* growth is on the BASE stats: recompute the derived block */
+    ff4_calc_stats(db, m);
+}
+
+uint8_t ff4_exp_apply_db(const FF4_AssetDB *db, FF4_PartyMember *m,
+                         uint32_t exp_gain, FF4_Rng *rng)
+{
+    uint8_t levels = 0;
+    const LevelUpMap *map;
+
+    if (!m)
+        return 0;
+    m->exp += exp_gain;
+    if (!db || !rng)
+        return 0;
+    if (m->id == 0 || m->id > 20)
+        return 0;
+    map = &levelup_map[m->id - 1];
+
+    /* EXP is cumulative; the table's exp field is the DELTA for the next
+     * level (win.asm accumulates $103D-$103F).  exp_last_level holds the
+     * cumulative threshold. */
+    while (m->level < FF4_LEVEL_MAX) {
+        const FF4_LevelUpEntry *e;
+        uint32_t need;
+
+        if (m->level >= 70 || m->level < map->base)
+            break;                     /* the tables stop at 69 */
+        e = ff4_level_entry(db, map->row,
+                            (uint8_t)(m->level - map->base + 1));
+        if (!e)
+            break;
+        need = m->exp_last_level + ff4_level_exp(e);
+        if (m->exp < need)
+            break;
+        m->exp_last_level = need;
+        ++m->level;
+        ++levels;
+        levelup_apply(db, m, e, rng);
+    }
+    return levels;
+}
+
 uint8_t ff4_exp_apply(FF4_PartyMember *m, uint32_t exp_gain)
 {
+    /* compatibility wrapper: no table/db, so only the EXP accounting */
     uint8_t levels = 0;
     uint32_t need;
 
     m->exp += exp_gain;
-    if (m->level >= FF4_LEVEL_MAX)
-        return 0;
-
-    /* Level up until the remaining EXP cannot cross the next threshold.
-       Stat/HP/MP growth hooks into LevelUpProp in Phase 2/3; this only
-       tracks level progression so the game loop can react. */
     while (m->level < FF4_LEVEL_MAX) {
         need = exp_to_next(m->level);
         if (m->exp < need)

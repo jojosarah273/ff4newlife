@@ -690,10 +690,19 @@ void ff4_battle_win_rewards(FF4_Rng *rng, const FF4_AssetDB *db,
     b->gil_gained += gil;
     b->end_flags |= FF4_BATTLE_VICTORY;
 
-    /* apply exp to living party members */
+    /* apply exp to living party members through the real LevelUpProp
+     * pipeline (growth + thresholds), not just the EXP counter */
     for (i = 0; i < FF4_PARTY_MAX; ++i) {
-        if (b->party[i].id != FF4_CHAR_NONE)
-            ff4_exp_apply(&g->party[i], exp);
+        uint8_t level;
+
+        if (b->party[i].id == FF4_CHAR_NONE)
+            continue;
+        level = ff4_exp_apply_db(db, &g->party[i], exp, rng);
+        if (level)
+            printf("[battle] %s reached level %d\n",
+                   ff4_char(db, g->party[i].id)
+                       ? ff4_char(db, g->party[i].id)->name : "?",
+                   g->party[i].level);
     }
     g->inventory.gil_full += gil;
 }

@@ -405,6 +405,21 @@ void ff4_battle_queue_action(FF4_BattleState *b, const FF4_PendingAction *a);
 /** Negotiate level-up for one member, returning number of levels gained. */
 uint8_t ff4_exp_apply(FF4_PartyMember *m, uint32_t exp_gain);
 
+/* The real level-up (battle/win.asm @ef6c): applies the character's
+ * LevelUpProp row - stat bits, HP/MP growth (with the RNG variance) and
+ * the cumulative EXP threshold.  Returns the number of levels gained. */
+struct FF4_AssetDB;
+struct FF4_Rng;
+uint8_t ff4_exp_apply_db(const struct FF4_AssetDB *db, FF4_PartyMember *m,
+                         uint32_t exp_gain, struct FF4_Rng *rng);
+
+/** char id -> LevelUpProp row (0xFF = none) and its base level. */
+uint8_t ff4_levelup_row(uint8_t char_id, uint8_t *base);
+
+/** EXP delta for the character's next level (0 at the table's end). */
+uint32_t ff4_exp_delta(const struct FF4_AssetDB *db,
+                       const FF4_PartyMember *m);
+
 #ifdef __cplusplus
 }
 #endif

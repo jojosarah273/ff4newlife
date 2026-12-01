@@ -2078,6 +2078,73 @@ static void game_init(void)
     /* FF4_DUMP_MONSTERS=path: write the resolved monster table (the
      * ROM-verified stat groups) and exit - the external-reference guard
      * tools/verify_monster_stats.py compares this against the ROM. */
+    /* FF4_DUMP_LEVELUP=path: walk every character from its starting level
+     * to 69 through the REAL level-up path (LevelUpProp growth + the
+     * cumulative EXP thresholds) with a deterministic RNG (table[i]=i),
+     * dumping each level.  The external guard replicates the ROM tables
+     * and the RNG in python and compares every row. */
+    { const char *dp = getenv("FF4_DUMP_LEVELUP");
+
+      if (dp && *dp) {
+          FILE *f = fopen(dp, "w");
+          int k;
+
+          if (f) {
+              fprintf(f, "id,level,str,agi,sta,int,spr,hp,mp,exp_next\n");
+              for (k = 0; k < FF4_DB_CHARS; ++k) {
+                  const FF4_CharDef *c = &pdb.chars[k];
+                  FF4_PartyMember m;
+                  FF4_Rng rng;
+                  uint8_t tab[256];
+                  int i;
+
+                  for (i = 0; i < 256; ++i)
+                      tab[i] = (uint8_t)i;
+                  ff4_rng_init(&rng, tab);
+                  ff4_rng_seed(&rng, 0);
+                  memset(&m, 0, sizeof m);
+                  m.id = c->id;
+                  m.job = c->job;
+                  m.level = c->level;
+                  m.exp = c->exp;
+                  m.exp_last_level = c->exp_last_level;
+                  m.max_hp = m.hp = c->hp;
+                  m.max_mp = m.mp = c->mp;
+                  m.base_str = c->str;
+                  m.base_agi = c->agi;
+                  m.base_sta = c->sta;
+                  m.base_int = c->intel;
+                  m.base_spr = c->spr;
+                  ff4_calc_stats(&pdb, &m);
+                  fprintf(f, "%d,%d,%d,%d,%d,%d,%d,%u,%u,%u\n",
+                          m.id, m.level, m.base_str, m.base_agi, m.base_sta,
+                          m.base_int, m.base_spr, (unsigned)m.max_hp,
+                          (unsigned)m.max_mp, (unsigned)m.exp_last_level);
+                  while (m.level < 70) {
+                      uint32_t delta = ff4_exp_delta(&pdb, &m);
+                      uint32_t need;
+                      uint8_t gained;
+
+                      if (!delta)
+                          break;
+                      need = m.exp_last_level + delta;
+                      gained = ff4_exp_apply_db(&pdb, &m,
+                                                need - m.exp, &rng);
+                      if (!gained)
+                          break;
+                      fprintf(f, "%d,%d,%d,%d,%d,%d,%d,%u,%u,%u\n",
+                              m.id, m.level, m.base_str, m.base_agi,
+                              m.base_sta, m.base_int, m.base_spr,
+                              (unsigned)m.max_hp, (unsigned)m.max_mp,
+                              (unsigned)m.exp_last_level);
+                  }
+              }
+              fclose(f);
+              printf("[dump] levelup -> %s\n", dp);
+          }
+          exit(0);
+      } }
+
     /* FF4_DUMP_STATS=path: the character stat pipeline for all ids:
      * starting CharProp + CharInitEquip, ff4_calc_stats called TWICE (it
      * must be idempotent), and the full derived block.  The external
