@@ -111,6 +111,7 @@ static FF4_Rng brng;
 static uint32_t battle_frames;
 static int battle_slot;              /* party slot whose command is asked */
 static int battle_cmd_wait;          /* frames the command window has waited */
+static int battle_pending_cmd;       /* a magic command awaiting its spell */
 static int battle_encounter_cooldown;
 static int world_steps;                    /* steps since the last check */
 static uint8_t world_rng_state = 0x5A;     /* deterministic LCG for pacing */
@@ -2099,6 +2100,53 @@ static void game_init(void)
             ff4_calc_stats(&pdb, m);
         }
     }
+    /* FF4_PARTY=3,4: a test/demo party (char ids) */
+    { const char *pp = getenv("FF4_PARTY");
+
+      if (pp && *pp) {
+          char buf[64];
+          char *tok;
+          int slot = 0;
+
+          memset(pg.party, 0, sizeof pg.party);
+          snprintf(buf, sizeof buf, "%s", pp);
+          for (tok = strtok(buf, ","); tok && slot < FF4_PARTY_MAX;
+               tok = strtok(NULL, ",")) {
+              int id = atoi(tok);
+              const FF4_CharDef *c;
+              FF4_PartyMember *m;
+
+              if (id <= 0)
+                  continue;
+              ff4_party_add(&pg, (FF4_CharacterId)id, (uint8_t)slot);
+              m = &pg.party[slot];
+              c = ff4_char(&pdb, (uint8_t)id);
+              if (c) {
+                  m->job = c->job;
+                  m->level = c->level;
+                  m->exp = c->exp;
+                  m->exp_last_level = c->exp_last_level;
+                  m->max_hp = m->hp = c->hp;
+                  m->max_mp = m->mp = c->mp;
+                  m->base_str = c->str; m->base_agi = c->agi;
+                  m->base_sta = c->sta; m->base_int = c->intel;
+                  m->base_spr = c->spr;
+                  m->equip[FF4_EQ_RIGHT_HAND] = c->eq_right;
+                  m->equip[FF4_EQ_LEFT_HAND] = c->eq_left;
+                  m->equip[FF4_EQ_HEAD] = c->eq_head;
+                  m->equip[FF4_EQ_BODY] = c->eq_body;
+                  m->equip[FF4_EQ_FINGER] = c->eq_finger;
+                  ff4_calc_stats(&pdb, m);
+              }
+              ++slot;
+          }
+      } }
+    /* the class spell lists (SpellListTbl) for everyone present */
+    { int k;
+
+      for (k = 0; k < FF4_PARTY_MAX; ++k)
+          if (pg.party[k].id != FF4_CHAR_NONE)
+              ff4_magic_init_char(&pdb, &pg, k); }
     pg.inventory.gil = 300;            /* the prologue purse ($16A0) */
     ff4_inventory_add(&pg.inventory, 1, 3);   /* a few potions */
     ff4_inventory_add(&pg.inventory, 2, 1);
@@ -3154,6 +3202,7 @@ static void battle_begin(int formation)
     battle_msg = 0;
     battle_frames = 0;
     battle_slot = -1;
+    battle_pending_cmd = 0;
     battle_msg_text[0] = 0;
     printf("[battle] start formation %d: %d monsters, bg %d\n", formation,
            (int)pg.battle.total_monsters, (int)pg.battle.battle_bg);
@@ -3258,7 +3307,16 @@ static void battle_tick(void)
     /* unattended play (the demo/guard): auto-fight after a while, like
      * pressing X - the menu is not a hang */
     if (battle_cmd_open && ++battle_cmd_wait > 90) {
-        ff4_battle_auto_command(&pg.battle, battle_slot);
+        if (battle_pending_cmd && pmenu.list.count > 0) {
+            int spell = pmenu.list.rows[pmenu.list.cursor].value;
+
+            ff4_battle_set_command(&pg.battle, battle_slot,
+                                  (FF4_BattleCommand)battle_pending_cmd,
+                                  (uint8_t)spell, 0xFF, 0x01);
+            battle_pending_cmd = 0;
+        } else {
+            ff4_battle_auto_command(&pg.battle, battle_slot);
+        }
         ff4_battle_execute(&brng, &pdb, &pg, battle_slot);
         battle_cmd_open = 0;
         pmenu.open = 0;
@@ -3282,19 +3340,47 @@ static void battle_tick(void)
         battle_active = 0;
         battle_cmd_open = 0;
         battle_slot = -1;
+        battle_pending_cmd = 0;
     }
 }
 
 /* the character's confirmed battle command */
 static void battle_confirm(void)
 {
-    int cmd;
+    int cmd, tab;
 
     if (!battle_active || !battle_cmd_open)
         return;
     if (pmenu.list.count <= 0)
         return;
+    /* second step: the spell was chosen */
+    if (battle_pending_cmd) {
+        int spell = pmenu.list.rows[pmenu.list.cursor].value;
+
+        ff4_battle_set_command(&pg.battle, battle_slot,
+                              (FF4_BattleCommand)battle_pending_cmd,
+                              (uint8_t)spell, 0xFF, 0x01);
+        ff4_battle_execute(&brng, &pdb, &pg, battle_slot);
+        printf("[battle] slot %d magic cmd %d spell %d\n", battle_slot,
+               battle_pending_cmd, spell);
+        battle_pending_cmd = 0;
+        battle_cmd_open = 0;
+        pmenu.open = 0;
+        return;
+    }
     cmd = pmenu.list.rows[pmenu.list.cursor].value;
+    /* magic commands ask for the spell first (the class spell lists are
+     * filled from SpellListTbl) */
+    if (cmd == FF4_CMD_WHITE || cmd == FF4_CMD_BLACK || cmd == FF4_CMD_CALL) {
+        int kind = cmd == FF4_CMD_WHITE ? 0 : cmd == FF4_CMD_BLACK ? 1 : 2;
+
+        if (pg.magic[battle_slot].count[kind] > 0) {
+            battle_pending_cmd = cmd;
+            ff4_menu_build_magic(&pdb, &pg, &pmenu.list, battle_slot, kind);
+            pmenu.open = 1;
+            return;
+        }
+    }
     ff4_battle_set_command(&pg.battle, battle_slot, (FF4_BattleCommand)cmd,
                            0, 0xFF, 0x01);   /* first monster */
     ff4_battle_execute(&brng, &pdb, &pg, battle_slot);

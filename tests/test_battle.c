@@ -192,13 +192,18 @@ static void test_magic_execution(const FF4_AssetDB *db)
         CHECK(g.party[0].hp == after);
     }
 
-    /* Black: Fire1 (0x1D, elem fire 0x10) hits all enemies */
+    /* Black: Fire1 (0x1D, elem fire 0x10) hits all enemies.  NOTE: this
+     * used to assert `<=`, which passed while the magic path silently
+     * did zero damage (slot_member() returns NULL for monsters).  It
+     * must be a STRICT decrease, and every imp must die. */
     {
         int before = g.battle.monsters[1].core.hp;
 
         ff4_battle_set_command(&g.battle, 0, FF4_CMD_BLACK, 0x1D, 0, 0xFF);
         ff4_battle_execute(&rng, db, &g, 0);
-        CHECK(g.battle.monsters[1].core.hp <= before);
+        CHECK(g.battle.monsters[1].core.hp < before);
+        CHECK(g.battle.monsters[0].core.hp == 0);
+        CHECK(g.battle.monsters[2].core.hp == 0);
     }
     ff4_battle_finish(&g.battle);
 }

@@ -519,10 +519,20 @@ static void apply_attack_targets(FF4_Rng *rng, const FF4_AssetDB *db,
 
     for (k = 0; k < n; ++k) {
         int t = pool[k];
-        const FF4_PartyMember *target = slot_member(b, t);
+        const FF4_PartyMember *target;
         FF4_DamageCtx ctx;
         int dmg;
 
+        /* slots >= FF4_PARTY_MAX are monsters: slot_member returns NULL
+         * for them, which silently made EVERY magic attack against a
+         * monster do nothing (the physical path uses slot_monster). */
+        if (t >= FF4_PARTY_MAX) {
+            const FF4_Monster *mo = slot_monster(b, t);
+
+            target = mo ? &mo->core : NULL;
+        } else {
+            target = slot_member(b, t);
+        }
         if (!target || (target->status[0] & (FF4_ST1_DEAD | FF4_ST1_STONE)))
             continue;
         if (ff4_rng_rand99(rng) >= hit_pct)
@@ -569,6 +579,9 @@ void ff4_battle_execute(FF4_Rng *rng, const FF4_AssetDB *db,
         for (q = 0; q < 5; ++q) {
             if (b->queue[q].actor == (FF4_CombatantId)slot) {
                 act = b->queue[q];
+                /* consume it: the entry used to stay queued, so the FIRST
+                 * command was replayed on every subsequent turn */
+                b->queue[q].actor = (FF4_CombatantId)0xFF;
                 found = true;
                 break;
             }
