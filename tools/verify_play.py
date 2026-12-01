@@ -199,6 +199,14 @@ def main():
         if nd != ((pf + 2) & 3):
             fails.append(f"NPC faced {nd}, expected {(pf + 2) & 3}")
 
+    # ---- 8: the shop through the real menu (FF4_TEST_SHOP) ----
+    out, _ = run("20:29:2", delay=60, shot="/tmp/play_shop.png",
+                 extra={"FF4_TEST_SHOP": "0"})
+    m = re.search(r"\[shop\] bought (\d+) for (\d+)", out)
+    print(f"shop: {m.groups() if m else None}")
+    if not m:
+        fails.append("the shop menu did not buy the first item")
+
     if fails:
         print("\nFAILURES:")
         for f in fails:

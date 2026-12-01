@@ -119,6 +119,7 @@ static uint8_t world_rng_state = 0x5A;     /* deterministic LCG for pacing */
 static int erun_active;
 static int erun_wait_dialog;      /* blocked on the message box */
 static int erun_wait_battle;      /* a scripted battle is running */
+static int erun_wait_menu;        /* a shop/inn menu is open */
 static int erun_skipped;          /* actions we cannot render yet */
 /* NPC palette search: H/J shift every NPC palette so the right one can be
  * found by eye; FF4_NPCPAL sets the starting shift. */
@@ -2581,6 +2582,10 @@ static void menu_feed(FF4_MenuInput in)
         printf("[menu] screen %d cursor %d\n", (int)pmenu.screen,
                pmenu.list.cursor);
     }
+    if (erun_wait_menu && !menu_open) {
+        erun_wait_menu = 0;
+        ff4_event_ack(&erun);
+    }
 }
 
 /* ---- save / load (a modern amenity; the format is ours, versioned) -- */
@@ -3030,7 +3035,34 @@ static void event_pump(void)
             ff4_event_ack(&erun);
             break;
         case FF4_EVT_ACT_SHOP:
-        case FF4_EVT_ACT_INN:
+            menu_open = 1;
+            pmenu.value = a.param;
+            pmenu.shop_mode = 0;
+            ff4_menu_open(&pdb, &pg, &pmenu, FF4_MENU_SHOP);
+            erun_wait_menu = 1;
+            printf("[event] shop %d\n", a.param);
+            return;
+        case FF4_EVT_ACT_INN: {
+            int i;
+
+            /* the inn: charge and fully restore the party */
+            printf("[event] inn %d gil\n", a.param);
+            if (pg.inventory.gil >= a.param) {
+                pg.inventory.gil = (uint16_t)(pg.inventory.gil - a.param);
+                for (i = 0; i < FF4_PARTY_MAX; ++i)
+                    if (pg.party[i].id != FF4_CHAR_NONE) {
+                        pg.party[i].hp = pg.party[i].max_hp;
+                        pg.party[i].mp = pg.party[i].max_mp;
+                        pg.party[i].status[0] = 0;
+                        pg.party[i].status[1] = 0;
+                        pg.party[i].status[2] = 0;
+                        pg.party[i].status[3] = 0;
+                    }
+            }
+            ++erun_skipped;
+            ff4_event_ack(&erun);
+            break;
+        }
         case FF4_EVT_ACT_CINEMATIC:
         case FF4_EVT_ACT_NAMINGWAY:
         case FF4_EVT_ACT_BIG_CHOCOBO:
@@ -3686,6 +3718,13 @@ int main(int argc, char **argv)
     if (getenv("FF4_OPENING") && game_ready) {
         event_start(16);
         printf("[opening] event 16 started\n");
+    }
+    if ((e = getenv("FF4_TEST_SHOP")) && *e) {
+        menu_open = 1;
+        pmenu.value = atoi(e);
+        pmenu.shop_mode = 0;
+        ff4_menu_open(&pdb, &pg, &pmenu, FF4_MENU_SHOP);
+        printf("[shop] opened %s\n", e);
     }
     if (dlg_on && dlg_text[0]) {
         char copy[sizeof dlg_text];
