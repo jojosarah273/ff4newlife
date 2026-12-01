@@ -98,6 +98,7 @@ static int keys_script_n;
 static void game_sync_position(void);
 static void chest_open(int cx, int cy, int xdest, int ydest);
 static void event_start(int id);
+static void battle_begin(int formation);
 static void event_pump(void);
 static void event_dialog_closed(void);
 static FF4_EventRun erun;
@@ -117,6 +118,7 @@ static int world_steps;                    /* steps since the last check */
 static uint8_t world_rng_state = 0x5A;     /* deterministic LCG for pacing */
 static int erun_active;
 static int erun_wait_dialog;      /* blocked on the message box */
+static int erun_wait_battle;      /* a scripted battle is running */
 static int erun_skipped;          /* actions we cannot render yet */
 /* NPC palette search: H/J shift every NPC palette so the right one can be
  * found by eye; FF4_NPCPAL sets the starting shift. */
@@ -3000,7 +3002,14 @@ static void event_pump(void)
             break;
         }
         case FF4_EVT_ACT_BATTLE:
-            printf("[event] battle %d (renderer pending; skipped)\n", a.param);
+            /* scripted battle: start it and block the event until the
+             * battle resolves (the intro's guards, boss fights, ...) */
+            printf("[event] battle %d\n", a.param);
+            battle_begin(a.param);
+            if (battle_active) {
+                erun_wait_battle = 1;
+                return;
+            }
             ++erun_skipped;
             ff4_event_ack(&erun);
             break;
@@ -3430,6 +3439,10 @@ static void battle_tick(void)
         }
         ff4_battle_finish(&pg.battle);
         ff4_battle_sync_back(&pg);
+        if (erun_wait_battle) {
+            erun_wait_battle = 0;
+            ff4_event_ack(&erun);
+        }
         battle_active = 0;
         battle_cmd_open = 0;
         battle_slot = -1;
