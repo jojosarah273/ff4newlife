@@ -2828,10 +2828,25 @@ static void event_pump(void)
             ++erun_skipped;
             ff4_event_ack(&erun);
             break;
+        case FF4_EVT_ACT_SCREEN:
+            /* the event's MAP action sets g.world to the new place: apply
+             * it like a warp (this is how the intro moves the party) */
+            if (a.param == (int)FF4_EVT_MAP) {
+                printf("[event] map -> %d at (%d,%d)\n",
+                       (int)pg.world.map_id, (int)pg.world.x,
+                       (int)pg.world.y);
+                warp_apply((int)pg.world.map_id, (int)pg.world.x,
+                           (int)pg.world.y, (int)pg.world.facing, 0);
+            } else {
+                printf("[event] action %d param %d (renderer pending)\n",
+                       (int)a.kind, a.param);
+            }
+            ++erun_skipped;
+            ff4_event_ack(&erun);
+            break;
         case FF4_EVT_ACT_SHOP:
         case FF4_EVT_ACT_INN:
         case FF4_EVT_ACT_CINEMATIC:
-        case FF4_EVT_ACT_SCREEN:
         case FF4_EVT_ACT_NAMINGWAY:
         case FF4_EVT_ACT_BIG_CHOCOBO:
             printf("[event] action %d param %d (renderer pending)\n",
@@ -3439,6 +3454,11 @@ int main(int argc, char **argv)
 
       if (wt && *wt)
           warp_to_map(atoi(wt)); }
+    /* the real opening: event 16 (intro scripts) through the event VM */
+    if (getenv("FF4_OPENING") && game_ready) {
+        event_start(16);
+        printf("[opening] event 16 started\n");
+    }
     if (dlg_on && dlg_text[0]) {
         char copy[sizeof dlg_text];
 
@@ -3778,6 +3798,8 @@ int main(int argc, char **argv)
             ++party_frame;            /* $7b free-run */
         }
 
+        if (erun_active)
+            ff4_event_tick(&erun, 1);   /* WAIT commands need the clock */
         event_pump();
         if (battle_active)
             battle_tick();
