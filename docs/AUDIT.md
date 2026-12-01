@@ -75,7 +75,12 @@ the same code path as a human).
    (`verify_play.py`). Remaining: random walk (`MoveNPCs @c00c`), speed
    bits `$0901`, and switch-based visibility (needs the boot switch
    table).
-5. **Mode-7 world composer** — the last visual gap (underground water
+5. **Menu equip + stat recompute (DONE)** — the equip screen used to
+   build lists only; confirming now swaps the bag item, calls
+   `ff4_calc_stats` and returns the old item.  Unit round-trip test in
+   `tests/test_menu.c` (equip A → B → A restores the exact stats),
+   demonstrated failing without the recompute.
+6. **Mode-7 world composer** — the last visual gap (underground water
    palette + the `$2400→screen` packing; see `docs/WATER-ANIM.md`).
 6. **Core/platform split** — `ff4_world` is one 3,000-line file; the
    playable state machine should move to `src/engine/` so the null

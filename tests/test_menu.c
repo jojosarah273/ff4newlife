@@ -251,6 +251,90 @@ static void test_format(const FF4_AssetDB *db)
     CHECK(strcmp(out, "Cure1 x9") == 0);
 }
 
+/* Equip action round-trip: equip candidate A -> stats recomputed; equip
+ * candidate B -> stats change again; equip A again -> the stats return
+ * EXACTLY to the values after the first A (idempotent recompute, the
+ * backend contract).  Two ALLOWED candidates are used because Cecil's
+ * Shadow set is class 5 - the game's own "cannot re-equip" quirk. */
+static void test_equip_roundtrip(const FF4_AssetDB *db)
+{
+    FF4_GameState g;
+    FF4_MenuCtx m;
+    FF4_PartyMember *pm;
+    const FF4_CharDef *c;
+    int a = -1, b = -1, rowa = -1, rowb = -1;
+    int ap_a = 0, hit_a = 0;
+
+    ff4_state_init(&g);
+    ff4_party_add(&g, FF4_CHAR_CECIL_DK, 0);
+    pm = &g.party[0];
+    c = ff4_char(db, FF4_CHAR_CECIL_DK);
+    CHECK(c != NULL);
+    pm->level = c->level;
+    pm->base_str = c->str; pm->base_agi = c->agi; pm->base_sta = c->sta;
+    pm->base_int = c->intel; pm->base_spr = c->spr;
+    pm->equip[FF4_EQ_RIGHT_HAND] = c->eq_right;
+    pm->equip[FF4_EQ_LEFT_HAND] = c->eq_left;
+    pm->equip[FF4_EQ_HEAD] = c->eq_head;
+    pm->equip[FF4_EQ_BODY] = c->eq_body;
+    pm->equip[FF4_EQ_FINGER] = c->eq_finger;
+    ff4_calc_stats(db, pm);
+
+    memset(&m, 0, sizeof m);
+    m.party_index = 0;
+    m.value = FF4_EQ_RIGHT_HAND;
+    ff4_menu_open(db, &g, &m, FF4_MENU_EQUIP);
+    for (int i = 0; i < m.list.count; ++i) {
+        int v = m.list.rows[i].value;
+
+        if (!v || v == pm->equip[FF4_EQ_RIGHT_HAND])
+            continue;
+        if (a < 0) { a = v; rowa = i; }
+        else if (v != a &&
+                 db->equip[v].attack != db->equip[a].attack) {
+            b = v; rowb = i; break;      /* a visibly different weapon */
+        }
+    }
+    CHECK(a > 0 && b > 0);
+    if (a <= 0 || b <= 0)
+        return;
+    ff4_inventory_add(&g.inventory, (FF4_ItemId)a, 1);
+    ff4_inventory_add(&g.inventory, (FF4_ItemId)b, 1);
+
+    m.list.cursor = rowa;
+    ff4_menu_input(db, &g, &m, FF4_MENU_IN_CONFIRM);
+    CHECK(pm->equip[FF4_EQ_RIGHT_HAND] == a);
+    ap_a = pm->attack_power;
+    hit_a = pm->hit_rate;
+
+    ff4_menu_open(db, &g, &m, FF4_MENU_EQUIP);
+    rowb = -1;
+    for (int i = 0; i < m.list.count; ++i)
+        if (m.list.rows[i].value == b) { rowb = i; break; }
+    CHECK(rowb >= 0);
+    if (rowb >= 0) {
+        m.list.cursor = rowb;
+        ff4_menu_input(db, &g, &m, FF4_MENU_IN_CONFIRM);
+        CHECK(pm->equip[FF4_EQ_RIGHT_HAND] == b);
+        CHECK(pm->attack_power != ap_a || pm->hit_rate != hit_a);
+    }
+
+    /* back to A: the bag holds A again (B took its place) */
+    ff4_menu_open(db, &g, &m, FF4_MENU_EQUIP);
+    rowa = -1;
+    for (int i = 0; i < m.list.count; ++i)
+        if (m.list.rows[i].value == a) { rowa = i; break; }
+    CHECK(rowa >= 0);
+    if (rowa >= 0) {
+        m.list.cursor = rowa;
+        ff4_menu_input(db, &g, &m, FF4_MENU_IN_CONFIRM);
+        CHECK(pm->equip[FF4_EQ_RIGHT_HAND] == a);
+        CHECK(pm->attack_power == ap_a);
+        CHECK(pm->hit_rate == hit_a);
+        CHECK(ff4_inventory_has_item(&g.inventory, (FF4_ItemId)b));
+    }
+}
+
 int main(int argc, char **argv)
 {
     FF4_AssetDB db;
@@ -265,6 +349,7 @@ int main(int argc, char **argv)
     test_inventory(&db);
     test_magic_tabs(&db);
     test_equip(&db);
+    test_equip_roundtrip(&db);
     test_battle_cmds(&db);
     test_shop(&db);
     test_format(&db);

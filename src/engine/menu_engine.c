@@ -334,6 +334,10 @@ FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
             m->shop_mode--;
             ff4_menu_build_shop(db, &m->list, m->value, m->shop_mode);
             res.changed = true;
+        } else if (m->screen == FF4_MENU_EQUIP) {
+            m->value = (m->value + FF4_EQ_SLOTS - 1) % FF4_EQ_SLOTS;
+            ff4_menu_open(db, g, m, FF4_MENU_EQUIP);
+            res.changed = true;
         }
         break;
     case FF4_MENU_IN_RIGHT:
@@ -346,6 +350,10 @@ FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
             m->shop_mode++;
             ff4_menu_build_shop(db, &m->list, m->value, m->shop_mode);
             res.changed = true;
+        } else if (m->screen == FF4_MENU_EQUIP) {
+            m->value = (m->value + 1) % FF4_EQ_SLOTS;
+            ff4_menu_open(db, g, m, FF4_MENU_EQUIP);
+            res.changed = true;
         }
         break;
     case FF4_MENU_IN_CONFIRM:
@@ -356,6 +364,35 @@ FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
                        m->screen == FF4_MENU_SELECT;
             res.value = m->list.rows[m->list.cursor].value;
 
+            /* EQUIP: the confirmed row is the item for the slot in
+             * m->value.  The equipped item lives in the bag in FF4, so
+             * swap it (remove the new one, return the old), then
+             * recompute the character's stats - the menu must show the
+             * new numbers immediately (UpdateCharStats is a full
+             * recompute; ff4_calc_stats is idempotent). */
+            if (m->screen == FF4_MENU_EQUIP) {
+                FF4_PartyMember *pm = &g->party[m->party_index];
+                uint8_t old = pm->equip[m->value];
+                int value = m->list.rows[m->list.cursor].value;
+
+                if (value == old) {
+                    /* keep it: nothing to do */
+                } else if (value && !ff4_inventory_has_item(&g->inventory,
+                                                          (FF4_ItemId)value)) {
+                    /* the bag holds no such item: the game refuses */
+                } else {
+                    if (value)
+                        ff4_inventory_remove(&g->inventory,
+                                             (FF4_ItemId)value, 1);
+                    if (old)
+                        ff4_inventory_add(&g->inventory, (FF4_ItemId)old, 1);
+                    pm->equip[m->value] = (uint8_t)value;
+                    ff4_calc_stats(db, pm);
+                    ff4_menu_open(db, g, m, FF4_MENU_EQUIP);
+                }
+                res.changed = true;
+                break;
+            }
             /* main menu items descend into their screens */
             if (m->screen == FF4_MENU_MAIN) {
                 switch (res.value) {
