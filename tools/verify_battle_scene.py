@@ -19,8 +19,13 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "build" / "ff4_world"
+EXE = ROOT / "build" / "ff4"
 VIEW_W, VIEW_H = 256, 224
+
+
+Z, X, ENTER = 29, 27, 40
+F5, F9 = 62, 66
+DOWN, UP = 81, 82
 
 
 def run(keys, delay, shot, extra=None, timeout_s=200):
@@ -93,6 +98,28 @@ def main():
             fails.append("no battle window border drawn")
         if ink < 100:
             fails.append("no battle text drawn")
+
+    # 3. magic through the UI: Tellah (FF4_PARTY) vs a tough monster,
+    #    DOWN DOWN selects "Black", Z opens the spell list, Z casts
+    out3, _ = run(f"10:59:2,80:{DOWN}:2,90:{DOWN}:2,100:{Z}:2,130:{Z}:2",
+                  300, "/tmp/battle_magic.png",
+                  {"FF4_PARTY": "4", "FF4_BATTLE": "56",
+                   "FF4_CMDTIMEOUT": "100000", "FF4_NOBATTLES": None},
+                  timeout_s=120)
+    cast = re.search(r"slot 0 magic cmd (\d+) spell (\d+)", out3)
+    hp = re.findall(r"m0 (\d+)/(\d+)", out3)
+    print(f"  magic: {cast.groups() if cast else None}, hp trace {hp[:3]}")
+    if not cast:
+        fails.append("the magic command did not reach the spell list")
+    else:
+        cmd, spell = map(int, cast.groups())
+        if cmd != 3:
+            fails.append(f"cast command {cmd}, expected Black(3)")
+        if not hp or int(hp[-1][0]) >= int(hp[0][0]):
+            fails.append(f"the spell did no damage (hp {hp[:3]})")
+        else:
+            print(f"  spell {spell} dealt "
+                  f"{int(hp[0][0]) - int(hp[-1][0])} damage")
 
     if fails:
         print("\nFAILURES:")

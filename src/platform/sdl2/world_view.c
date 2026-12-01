@@ -2564,7 +2564,10 @@ static void menu_feed(FF4_MenuInput in)
 {
     FF4_MenuResult r;
 
-    if (!menu_open)
+    /* pmenu.open is the source of truth: the battle command window uses
+     * the same context while menu_open (the field flag) is 0 - guarding
+     * on menu_open made the battle d-pad dead. */
+    if (!pmenu.open)
         return;
     r = ff4_menu_input(&pdb, &pg, &pmenu, in);
     /* the engine's res.done means "selection taken"; the menu is closed
@@ -3306,7 +3309,8 @@ static void battle_tick(void)
     }
     /* unattended play (the demo/guard): auto-fight after a while, like
      * pressing X - the menu is not a hang */
-    if (battle_cmd_open && ++battle_cmd_wait > 90) {
+    if (battle_cmd_open && ++battle_cmd_wait >
+        (getenv("FF4_CMDTIMEOUT") ? atoi(getenv("FF4_CMDTIMEOUT")) : 90)) {
         if (battle_pending_cmd && pmenu.list.count > 0) {
             int spell = pmenu.list.rows[pmenu.list.cursor].value;
 
@@ -3780,6 +3784,9 @@ int main(int argc, char **argv)
             int nd = keys[SDL_SCANCODE_DOWN];
 
             if (battle_cmd_open) {
+                if (getenv("FF4_TRACE") && (nl || nu || nd))
+                    printf("[battle] d-pad L%d U%d D%d cursor %d\n",
+                           nl, nu, nd, pmenu.list.cursor);
                 if (nl && !bl) menu_feed(FF4_MENU_IN_LEFT);
                 if (nu && !bu) menu_feed(FF4_MENU_IN_UP);
                 if (nd && !bd) menu_feed(FF4_MENU_IN_DOWN);

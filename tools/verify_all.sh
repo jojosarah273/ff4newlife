@@ -39,6 +39,12 @@ skip_if_no_rom() {
     return 1
 }
 
+# always build first: a stale binary makes every guard meaningless
+if [ -d build ]; then
+    cmake --build build -j"$(nproc)" >/tmp/selftest_build.log 2>&1 || {
+        echo "BUILD FAILED (see /tmp/selftest_build.log)"; exit 1; }
+fi
+
 TMO=120 run unit_tests       ./build/test_dialog data/gfx/window
 TMO=300 run ctest            bash -c 'cd build && ctest --output-on-failure'
 if ! skip_if_no_rom palette_tables; then
