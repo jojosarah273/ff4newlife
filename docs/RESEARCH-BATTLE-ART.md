@@ -54,3 +54,14 @@ not expose CGRAM, so a screen-side colour solution is not available.
 
 Until then the battle UI draws real data and rules with placeholder art
 (monster names/HP bars, a two-band backdrop).
+
+## Shape-matching attempt (per-row equality invariant)
+
+A matcher was tried that compares each 8x8 screen block to every VRAM 4bpp
+tile using only the **within-row equality pattern** (invariant under a
+per-scanline colour transform): **0 of 555 blocks matched**.  That rules
+out a simple global colour map and points at a per-scanline *scroll*
+(HDMA) misalignment as well: the tiles are not 8x8-aligned on screen.
+Next: fit the BG vertical scroll per scanline from the capture (the
+`UpdateScrollRegs`/HDMA tables), then re-run the matcher; or read CGRAM
+from a savestate.

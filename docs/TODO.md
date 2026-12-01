@@ -22,6 +22,8 @@ commit.
 | NPC switch visibility (`CheckNPCSwitch`) | done | `npc_switch` |
 | menu equip actions | done | `ctest` |
 | save / load | done | `play` |
+| whole-game build + loop | done | `full_game` |
+| story opening (event 16) | runs (WAIT/map/diag) | opt-in `FF4_OPENING` |
 
 ## Next milestones, in order
 
@@ -40,10 +42,11 @@ commit.
    ROM decode (table found byte-identically), demonstrated failing by
    ignoring the switch.  The sprite sweep's reference applies the same
    rule (223 testable NPCs, 0 mismatched).
-3. **Battle art** — the pinned capture
-   (`data/field/battle_capture/`) proves the battle screen; the
-   background is colour-mathed.  Probes in `docs/RESEARCH-BATTLE-ART.md`
-   (shape matching; CGRAM via savestate parse; fitted gradient).
+3. **Battle art** — the pinned capture proves the battle screen.  Both
+   colour matching and per-row shape matching failed (0/555), which
+   points at a per-scanline HDMA scroll misalignment as well as colour
+   math: fit the scroll from the capture (or read CGRAM from a
+   savestate), then re-run the matcher.  See `docs/RESEARCH-BATTLE-ART.md`.
 4. **Mode-7 world composer** — the underground water palette and the
    `$2400→screen` packing (`docs/WATER-ANIM.md`).
 5. **Core/platform split** — move the playable state machine from
