@@ -2587,7 +2587,7 @@ static void menu_feed(FF4_MenuInput in)
  * is reloaded on load, so a save resumes in the same room. */
 
 #define FF4_SAVE_MAGIC "FF4S"
-#define FF4_SAVE_VER   1
+#define FF4_SAVE_VER   2   /* v2: story switches, base stats, spells */
 
 static const char *save_path(void)
 {
@@ -2637,23 +2637,64 @@ static int game_save(void)
     fwrite(&pg.inventory.gil, 2, 1, f);
     for (i = 0; i < FF4_PARTY_MAX; ++i) {
         const FF4_PartyMember *m = &pg.party[i];
-        uint8_t rec[12];
+        uint8_t rec[29];
+        uint32_t e;
+        int k;
 
+        memset(rec, 0, sizeof rec);
         rec[0] = m->id; rec[1] = m->level;
         rec[2] = (uint8_t)(m->hp & 0xFF); rec[3] = (uint8_t)(m->hp >> 8);
         rec[4] = (uint8_t)(m->max_hp & 0xFF); rec[5] = (uint8_t)(m->max_hp >> 8);
         rec[6] = (uint8_t)(m->mp & 0xFF); rec[7] = (uint8_t)(m->mp >> 8);
         rec[8] = (uint8_t)(m->max_mp & 0xFF); rec[9] = (uint8_t)(m->max_mp >> 8);
-        rec[10] = (uint8_t)(m->exp & 0xFF);
-        rec[11] = (uint8_t)(m->exp >> 8);
-        fwrite(rec, 1, 12, f);
+        rec[10] = m->base_str; rec[11] = m->base_agi; rec[12] = m->base_sta;
+        rec[13] = m->base_int; rec[14] = m->base_spr;
+        for (k = 0; k < FF4_EQ_SLOTS; ++k)
+            rec[15 + k] = m->equip[k];
+        e = m->exp;
+        rec[20] = (uint8_t)(e & 0xFF); rec[21] = (uint8_t)(e >> 8);
+        rec[22] = (uint8_t)(e >> 16); rec[23] = (uint8_t)(e >> 24);
+        e = m->exp_last_level;
+        rec[24] = (uint8_t)(e & 0xFF); rec[25] = (uint8_t)(e >> 8);
+        rec[26] = (uint8_t)(e >> 16); rec[27] = (uint8_t)(e >> 24);
+        rec[28] = m->right_qty;
+        fwrite(rec, 1, sizeof rec, f);
+        /* magic lists: 3 kinds x (count + 24 ids) */
+        for (k = 0; k < 3; ++k) {
+            const FF4_SpellSlot *sp = k == 0 ? m ? pg.magic[i].white
+                                               : NULL
+                                        : k == 1 ? pg.magic[i].black
+                                                 : pg.magic[i].summon;
+            uint8_t cnt = pg.magic[i].count[k];
+            uint8_t ids[FF4_SPELLS_PER_LIST];
+
+            memset(ids, 0, sizeof ids);
+            for (int j = 0; j < cnt && j < FF4_SPELLS_PER_LIST; ++j)
+                ids[j] = (uint8_t)sp[j].id;
+            fwrite(&cnt, 1, 1, f);
+            fwrite(ids, 1, sizeof ids, f);
+        }
     }
     fwrite(&pg.inventory.count, 1, 1, f);
     fwrite(pg.inventory.slots, sizeof pg.inventory.slots[0],
            FF4_INVENTORY_SLOTS, f);
+    /* story state: event switches, treasure flags, NPC visibility */
+    fwrite(pg.world.event_switches, 1, sizeof pg.world.event_switches, f);
+    fwrite(pg.world.treasure_switches, 1, sizeof pg.world.treasure_switches, f);
+    fwrite(pg.world.npc_switches, 1, sizeof pg.world.npc_switches, f);
     fclose(f);
-    printf("[save] wrote %s (map %d at %d,%d)\n", path, (int)pg.world.map_id,
-           (int)pg.world.x, (int)pg.world.y);
+    { unsigned h = 2166136261u; size_t k;
+
+      for (k = 0; k < sizeof pg.world.event_switches; ++k) {
+          h ^= pg.world.event_switches[k]; h *= 16777619u; }
+      for (k = 0; k < sizeof pg.world.npc_switches; ++k) {
+          h ^= pg.world.npc_switches[k]; h *= 16777619u; }
+      for (i = 0; i < FF4_PARTY_MAX; ++i)
+          for (int j = 0; j < 3; ++j) {
+              h ^= pg.magic[i].count[j]; h *= 16777619u;
+          }
+      printf("[save] wrote %s (map %d at %d,%d) state %08x\n", path,
+             (int)pg.world.map_id, (int)pg.world.x, (int)pg.world.y, h); }
     return 0;
 }
 
@@ -2687,10 +2728,11 @@ static int game_load(void)
     pg.world.facing = (FF4_Direction)(facing & 3);
     pg.inventory.gil = gil;
     for (i = 0; i < FF4_PARTY_MAX; ++i) {
-        uint8_t rec[12];
+        uint8_t rec[29];
         FF4_PartyMember *m = &pg.party[i];
+        int k;
 
-        if (fread(rec, 1, 12, f) != 12)
+        if (fread(rec, 1, sizeof rec, f) != sizeof rec)
             break;
         m->id = rec[0];
         m->level = rec[1];
@@ -2698,13 +2740,49 @@ static int game_load(void)
         m->max_hp = (uint16_t)(rec[4] | (rec[5] << 8));
         m->mp = (uint16_t)(rec[6] | (rec[7] << 8));
         m->max_mp = (uint16_t)(rec[8] | (rec[9] << 8));
-        m->exp = (uint32_t)(rec[10] | (rec[11] << 8));
+        m->base_str = rec[10]; m->base_agi = rec[11];
+        m->base_sta = rec[12]; m->base_int = rec[13];
+        m->base_spr = rec[14];
+        for (k = 0; k < FF4_EQ_SLOTS; ++k)
+            m->equip[k] = rec[15 + k];
+        m->exp = (uint32_t)rec[20] | ((uint32_t)rec[21] << 8) |
+                 ((uint32_t)rec[22] << 16) | ((uint32_t)rec[23] << 24);
+        m->exp_last_level = (uint32_t)rec[24] | ((uint32_t)rec[25] << 8) |
+                            ((uint32_t)rec[26] << 16) |
+                            ((uint32_t)rec[27] << 24);
+        m->right_qty = rec[28];
+        if (m->id)
+            ff4_calc_stats(&pdb, m);
+        memset(&pg.magic[i], 0, sizeof pg.magic[i]);
+        for (k = 0; k < 3; ++k) {
+            uint8_t ids[FF4_SPELLS_PER_LIST];
+            uint8_t mc = 0;
+
+            if (fread(&mc, 1, 1, f) != 1)
+                break;
+            if (fread(ids, 1, sizeof ids, f) != sizeof ids)
+                break;
+            pg.magic[i].count[k] = mc > FF4_SPELLS_PER_LIST
+                                       ? FF4_SPELLS_PER_LIST : mc;
+            for (int j = 0; j < pg.magic[i].count[k]; ++j) {
+                FF4_SpellSlot *sp = k == 0 ? pg.magic[i].white
+                                    : k == 1 ? pg.magic[i].black
+                                             : pg.magic[i].summon;
+
+                sp[j].id = (FF4_SpellId)ids[j];
+            }
+        }
     }
     if (fread(&cnt, 1, 1, f) == 1) {
         pg.inventory.count = cnt;
         fread(pg.inventory.slots, sizeof pg.inventory.slots[0],
               FF4_INVENTORY_SLOTS, f);
     }
+    fread(pg.world.event_switches, 1, sizeof pg.world.event_switches, f);
+    fread(pg.world.treasure_switches, 1, sizeof pg.world.treasure_switches, f);
+    if (fread(pg.world.npc_switches, 1, sizeof pg.world.npc_switches, f) ==
+        sizeof pg.world.npc_switches)
+        memcpy(npc_switches, pg.world.npc_switches, sizeof npc_switches);
     fclose(f);
 
     /* resume in the saved place */
@@ -2719,8 +2797,19 @@ static int game_load(void)
         facing = facing & 3;
         update_camera();
     }
-    printf("[load] %s: map %d at %d,%d, gil %u\n", path, (int)pg.world.map_id,
-           (int)pg.world.x, (int)pg.world.y, (unsigned)pg.inventory.gil);
+    { unsigned h = 2166136261u; size_t k;
+
+      for (k = 0; k < sizeof pg.world.event_switches; ++k) {
+          h ^= pg.world.event_switches[k]; h *= 16777619u; }
+      for (k = 0; k < sizeof pg.world.npc_switches; ++k) {
+          h ^= pg.world.npc_switches[k]; h *= 16777619u; }
+      for (i = 0; i < FF4_PARTY_MAX; ++i)
+          for (int j = 0; j < 3; ++j) {
+              h ^= pg.magic[i].count[j]; h *= 16777619u;
+          }
+      printf("[load] %s: map %d at %d,%d, gil %u state %08x\n", path,
+             (int)pg.world.map_id, (int)pg.world.x, (int)pg.world.y,
+             (unsigned)pg.inventory.gil, h); }
     return 0;
 }
 

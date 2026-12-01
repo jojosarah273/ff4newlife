@@ -29,7 +29,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "build" / "ff4_world"
+EXE = ROOT / "build" / "ff4"
 VIEW_W, VIEW_H = 256, 224
 
 # SDL2 scancodes
@@ -153,21 +153,30 @@ def main():
     if os.path.exists(sav):
         os.unlink(sav)
     out, _ = run(f"10:{DOWN}:25,45:{F5}:2", delay=80,
-                 extra={"FF4_SAVE": sav}, shot="/tmp/play_sav.png")
-    m = re.search(r"\[save\] wrote .*\(map (\d+) at (\d+),(\d+)\)", out)
+                 extra={"FF4_SAVE": sav, "FF4_PARTY": "4"},
+                 shot="/tmp/play_sav.png")
+    m = re.search(r"\[save\] wrote .*\(map (\d+) at (\d+),(\d+)\) "
+                  r"state (\w+)", out)
     saved = m.groups() if m else None
     print(f"save: {saved}")
     if not saved:
         fails.append("F5 did not write a save")
     else:
+        # load in a process whose party is DIFFERENT (Rydia): a matching
+        # state hash proves the spells/switches came from the save
         out2, _ = run(f"10:{F9}:2", delay=40,
                       extra={"FF4_SAVE": sav, "FF4_MAPX": "2",
-                             "FF4_MAPY": "2"}, shot="/tmp/play_ld.png")
-        m2 = re.search(r"\[load\] .* map (\d+) at (\d+),(\d+)", out2)
+                             "FF4_MAPY": "2", "FF4_PARTY": "11"},
+                      shot="/tmp/play_ld.png")
+        m2 = re.search(r"\[load\] .* map (\d+) at (\d+),(\d+), gil \d+ "
+                       r"state (\w+)", out2)
         loaded = m2.groups() if m2 else None
         print(f"load: {loaded}")
-        if loaded != saved:
+        if not loaded or loaded[:3] != saved[:3]:
             fails.append(f"load restored {loaded}, expected {saved}")
+        elif loaded[3] != saved[3]:
+            fails.append(f"state hash {loaded[3]} != saved {saved[3]} "
+                         f"(switches/spells lost)")
 
     # ---- 7: NPCs block the party and face the player when spoken to ----
     out, _ = run("10:82:30", delay=90, shot="/tmp/play_npccol.png",
