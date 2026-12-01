@@ -26,6 +26,13 @@ Usage
 """
 import re
 import sys
+
+# the reference disassembly lives in third_party/ff4 (submodule);
+# skip cleanly on a clone that could not fetch it
+from pathlib import Path as _P
+if not (_P(__file__).resolve().parent.parent / "third_party/ff4" / "field/gfx/map_anim_gfx.asm").exists():
+    print("SKIP: third_party/ff4 disassembly not present")
+    raise SystemExit(0)
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

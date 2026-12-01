@@ -30,6 +30,13 @@ if [ "$ROM" != "ff2.smc" ]; then
     ln -sf "$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")" ff2.smc
 fi
 
+# the reference disassembly (guard inputs) lives in a submodule
+if [ -d .git ] && [ ! -f third_party/ff4/field/gfx/map_anim_gfx.asm ]; then
+    git submodule update --init --recursive >/dev/null 2>&1 || \
+        echo "note: third_party/ff4 submodule unavailable; the guards that"
+        echo "      read the disassembly will SKIP"
+fi
+
 echo "== 1/3 extracting data from the ROM =="
 python3 tools/ff4data.py >/dev/null
 python3 tools/ff4_palette_truth.py --export-npc >/dev/null
