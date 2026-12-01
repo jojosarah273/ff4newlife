@@ -98,6 +98,8 @@ def run(mid, cx, cy, out, expanded=False):
                 "FF4_LAYOUTG1": "0"})   # group selection has its own guard
     if expanded:
         env["FF4_EXPANDED"] = "1"
+    if os.path.exists(out):
+        os.unlink(out)          # never reuse a stale screenshot
     subprocess.run(["timeout", "60", str(EXE)], env=env, capture_output=True,
                    timeout=90)
     return Path(out).exists()

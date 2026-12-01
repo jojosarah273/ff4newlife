@@ -45,6 +45,8 @@ def capture(env_extra, out):
         env["FF4_MAPY"] = str(env_extra.pop("cy"))
     env.pop("cx", None)
     env.pop("cy", None)
+    if os.path.exists(out):
+        os.unlink(out)          # never reuse a stale screenshot
     subprocess.run(["timeout", "60", str(EXE)], env=env, capture_output=True,
                    timeout=90)
     im = Image.open(out).convert("RGB")

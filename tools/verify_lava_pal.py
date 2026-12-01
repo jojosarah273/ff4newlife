@@ -40,6 +40,9 @@ def rgb555(w):
 
 
 def shot(world, step, out, delay=25):
+    # never reuse a stale screenshot from an earlier (failed) run
+    if os.path.exists(out):
+        os.unlink(out)
     env = dict(os.environ)
     env.update({"FF4_WORLD": str(world), "FF4_MAPX": "99", "FF4_MAPY": "83",
                 "FF4_ZOOM": "1.0", "FF4_SHOT": str(out),

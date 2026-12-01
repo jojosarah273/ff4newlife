@@ -43,6 +43,8 @@ def capture(extra, out):
                 "FF4_ZOOM": "1.0", "FF4_NPCFREEZE": "1", "FF4_NOANIM": "1",
                 "FF4_FACING": "2", "FF4_SHOT": str(out), "FF4_SHOT_DELAY": "25"})
     env.update(extra)
+    if os.path.exists(out):
+        os.unlink(out)          # never reuse a stale screenshot
     subprocess.run(["timeout", "60", str(EXE)], env=env, capture_output=True,
                    timeout=90)
     im = Image.open(out).convert("RGB")
