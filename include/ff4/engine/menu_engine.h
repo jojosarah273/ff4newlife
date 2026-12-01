@@ -117,6 +117,9 @@ FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
 int ff4_item_use(const FF4_AssetDB *db, FF4_GameState *g, int party_index,
                  uint8_t item_id);
 
+/** ItemPrice: the byte is the price in tens (bit7 clear) or thousands. */
+uint32_t ff4_item_price(const FF4_AssetDB *db, uint8_t item);
+
 /* ==================================================================== */
 /*  Row builders (also usable directly)                                 */
 /* ==================================================================== */

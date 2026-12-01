@@ -380,6 +380,18 @@ int ff4_item_use(const FF4_AssetDB *db, FF4_GameState *g, int party_index,
     return 0;
 }
 
+/* ItemPrice (menu/data/item_price_en.asm): the byte is the price in tens,
+ * or in thousands when bit 7 is set (shop.asm @c4d8: *250*4 resp. *10). */
+uint32_t ff4_item_price(const FF4_AssetDB *db, uint8_t item)
+{
+    uint32_t p;
+
+    if (!db || item > FF4_DB_ITEMS)
+        return 0;
+    p = db->items[item].price10 & 0x7F;
+    return db->items[item].price_multiplier ? p * 1000u : p * 10u;
+}
+
 FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
                               FF4_MenuCtx *m, FF4_MenuInput input)
 {
@@ -446,6 +458,35 @@ FF4_MenuResult ff4_menu_input(const FF4_AssetDB *db, FF4_GameState *g,
                        m->screen == FF4_MENU_SELECT;
             res.value = m->list.rows[m->list.cursor].value;
 
+            /* SHOP: buy (mode 0) / sell (mode 1) / exit (mode 2) */
+            if (m->screen == FF4_MENU_SHOP) {
+                int item = m->list.rows[m->list.cursor].value;
+
+                if (m->shop_mode == 0) {
+                    uint32_t price = ff4_item_price(db, (uint8_t)item);
+
+                    if (g->inventory.gil >= price &&
+                        ff4_inventory_add(&g->inventory, (FF4_ItemId)item, 1)) {
+                        g->inventory.gil = (uint16_t)(g->inventory.gil - price);
+                        printf("[shop] bought %d for %u\n", item,
+                               (unsigned)price);
+                    } else {
+                        printf("[shop] cannot afford %d\n", item);
+                    }
+                } else if (m->shop_mode == 1) {
+                    if (ff4_inventory_remove(&g->inventory, (FF4_ItemId)item,
+                                             1)) {
+                        g->inventory.gil = (uint16_t)(g->inventory.gil +
+                                              ff4_item_price(db, (uint8_t)item) / 2);
+                        printf("[shop] sold %d\n", item);
+                    }
+                } else {
+                    m->open = false;      /* Exit */
+                }
+                ff4_menu_build_shop(db, &m->list, m->value, m->shop_mode);
+                res.changed = true;
+                break;
+            }
             /* ITEM: use the confirmed item on the selected member */
             if (m->screen == FF4_MENU_ITEM) {
                 int item = m->list.rows[m->list.cursor].value;
