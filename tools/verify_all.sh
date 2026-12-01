@@ -76,7 +76,9 @@ fi
 TMO=400 run world_water     python3 tools/verify_world_water.py
 TMO=400 run play             python3 tools/verify_play.py
 TMO=120 run char_stats      python3 tools/verify_char_stats.py
+if ! skip_if_no_rom levelup; then
 TMO=180 run levelup         python3 tools/verify_levelup.py
+fi
 TMO=600 run battle_scene     python3 tools/verify_battle_scene.py
 if ! skip_if_no_rom monster_stats; then
 TMO=120 run monster_stats    python3 tools/verify_monster_stats.py
