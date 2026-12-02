@@ -19,6 +19,13 @@ def load():
 
 def save(d):
     DB.write_text(json.dumps(d, indent=2) + "\n")
+    # keep the pi rpiv-todo list (and the todo-loop) in step
+    try:
+        import subprocess
+        subprocess.run([sys.executable, str(ROOT / "tools/pi_todo.py"), "sync"],
+                       capture_output=True, timeout=20)
+    except Exception:
+        pass
 
 
 def guard_registered(path):
