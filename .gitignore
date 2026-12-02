@@ -2,3 +2,7 @@ build/
 *.o
 *.o.d
 *.smc
+
+# release artifacts (built, not tracked)
+FF4_NewLife-*.tar.gz
+dist/
