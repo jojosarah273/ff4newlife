@@ -1,0 +1,144 @@
+{
+  "todos": [
+    {
+      "id": "ai-conds",
+      "title": "Monster A.I. condition evaluation ($01 HP, $02 var)",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_ai.py",
+      "notes": "Tables extracted by tools/ff4_ai.py (counts match the disassembly); evaluator in src/engine/ff4_ai.c; 466/466 evaluations match an independent model, guard proven failing on a mutated comparison."
+    },
+    {
+      "id": "ai-wiring",
+      "title": "Wire per-monster A.I. scripts into the battle picker (MonsterProp variable records)",
+      "state": "blocked",
+      "priority": 1,
+      "type": "feature",
+      "depends": [
+        "ai-conds"
+      ],
+      "guard": "",
+      "notes": "Needs the variable-length MonsterProp parse (LoadMonsterProp) to map monster id -> AICondScript/aiScript/action indices, then replace the first-action picker.\nBLOCKED: needs tool-ai-script-map: 600-byte-per-slot A.I. region base + MonsterProp field map not yet pinned"
+    },
+    {
+      "id": "battle-art",
+      "title": "Battle backgrounds and monster sprites (HDMA scanline compositor)",
+      "state": "blocked",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Root cause pinned: per-scanline HDMA BG v-scroll (InitScrollHDMA) + CGRAM + CGADSUB. Needs a scanline compositor probe tool."
+    },
+    {
+      "id": "tool-scanline-probe",
+      "title": "Tool: scanline compositor probe (row-by-row BG scroll + CGRAM diff)",
+      "state": "blocked",
+      "priority": 1,
+      "type": "tool",
+      "depends": [],
+      "guard": "",
+      "notes": "Unblocks battle-art. Reads the pinned snes9x capture, fits per-row scroll from the HDMA tables in btlgfx.asm, reports row-by-row error.\nBLOCKED: the pinned state's CGRAM holds only 4 of the 22 screen colours (mid-effect capture); the probe needs state+frame from the same run"
+    },
+    {
+      "id": "title-screen",
+      "title": "Title screen splash (correct art source + window layout)",
+      "state": "blocked",
+      "priority": 2,
+      "type": "feature",
+      "depends": [
+        "tool-title-probe"
+      ],
+      "guard": "",
+      "notes": "Brute force over 4bpp/2bpp x offsets x entry layouts reached only avg 134/765 error: the logo art is not splashGraphics alone."
+    },
+    {
+      "id": "tool-title-probe",
+      "title": "Tool: title-frame tile attribution probe",
+      "state": "ready",
+      "priority": 2,
+      "type": "tool",
+      "depends": [],
+      "guard": "",
+      "notes": "Attribute each 8x8 cell of the pinned title frame to a source blob (splashGraphics, title tiles, menu font) so the art source is found instead of brute-forced."
+    },
+    {
+      "id": "romhack",
+      "title": "ROM-agnostic extraction: a modified ROM changes the game data end to end",
+      "state": "ready",
+      "priority": 2,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Prove the engine does not depend on vanilla constants: patch a ROM byte (e.g. a chest item), re-extract, see it in the game. Foundation for romhacks/randomizers."
+    },
+    {
+      "id": "cinematics",
+      "title": "Scripted cinematics (scene fades, map scrolls, party swaps)",
+      "state": "open",
+      "priority": 3,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Event VM has talk/chest/warp/battle/shop/inn; missing visual cinematic opcodes."
+    },
+    {
+      "id": "audio",
+      "title": "Field and battle music playback",
+      "state": "open",
+      "priority": 3,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "src/engine/audio_engine.c exists but the game plays no music; needs the SPC driver model or a data-driven tracker."
+    },
+    {
+      "id": "story-progress",
+      "title": "Story progression to the end of the game (event coverage audit)",
+      "state": "open",
+      "priority": 2,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Opening is wired; the remaining event scripts need a coverage report and playthrough check."
+    },
+    {
+      "id": "core-split",
+      "title": "Extract the playable state machine to src/engine (platform-agnostic)",
+      "state": "open",
+      "priority": 3,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "world_view.c is the game and the renderer; split so Android/iOS hosts share the logic."
+    },
+    {
+      "id": "human-test",
+      "title": "Human testing pass",
+      "state": "open",
+      "priority": 9,
+      "type": "audit",
+      "depends": [
+        "romhack",
+        "core-split",
+        "story-progress"
+      ],
+      "guard": "",
+      "notes": "Only after every other Todo is done and verify_all.sh is fully green."
+    },
+    {
+      "id": "tool-ai-script-map",
+      "title": "Tool: map the 600-byte-per-monster A.I. regions and MonsterProp fields",
+      "state": "doing",
+      "priority": 1,
+      "type": "tool",
+      "depends": [
+        "ai-conds"
+      ],
+      "guard": "",
+      "notes": "Match ROM regions byte-exactly against ai_cond_script.asm/ai_script_en.asm; unblocks ai-wiring."
+    }
+  ]
+}

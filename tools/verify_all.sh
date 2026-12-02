@@ -95,6 +95,8 @@ fi
 TMO=600 run battle_scene     python3 tools/verify_battle_scene.py
 if ! skip_if_no_rom monster_stats; then
 TMO=120 run monster_stats    python3 tools/verify_monster_stats.py
+TMO=120 run ai_data          python3 tools/ff4_ai.py
+TMO=120 run ai_conds         python3 tools/verify_ai.py
 fi
 
 if [ "${1:-}" != "quick" ]; then

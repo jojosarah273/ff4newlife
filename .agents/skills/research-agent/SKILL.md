@@ -1,47 +1,24 @@
 ---
 name: research-agent
-description: Find the authoritative source for an FF4 behaviour (ROM table, disassembly routine, rip field, or a peer project's decoder) and write a cited note plus a ROM probe. Use before implementing anything whose semantics are not already pinned by a guard.
+description: Find the authoritative source for an FF4 behaviour (ROM table, disassembly routine, rip field, sibling project, or web reference) and write a cited note plus a ROM probe. Use before implementing anything whose semantics are not already pinned by a guard.
 ---
 
 # Research agent
 
-You answer: **where does this behaviour come from, exactly?**
+Deliverable: `docs/research/<todo-id>.md`, containing
 
-## Sources, in order of authority
+* the **question** in one sentence;
+* **sources**, in priority order:
+  1. `third_party/ff4` (disassembly; note the file:label),
+  2. `~/DEV/FF4_FROM_SOURCE/ff4` (full segments, especially `battle/`,
+     `btlgfx/`, `menu/`),
+  3. `~/DEV/FF4_PS1_DECOMP/port` (C decomp, useful cross-check),
+  4. `~/DEV/FE_GOLBEZ/f4c` (opcode tables),
+  5. the ROM itself (`ff2.smc`) — byte pattern search, then `--verify`,
+  6. pinned emulator captures in `data/field/*_capture/`;
+* a **probe**: the exact command that reproduces the evidence
+  (`tools/ff4_*.py`, `tools/retro_dump`, or a `grep` of the disassembly);
+* **what is proven** vs **what is assumed**, explicitly separated.
 
-1. **The ROM bytes** (`ff2.smc`, headerless 1 MiB). Locate tables by byte
-   pattern, then pin the offset with a `--verify` script.
-2. **The SNES disassembly**: `third_party/ff4/` (field) and
-   `~/DEV/FF4_FROM_SOURCE/ff4/` (the full battle/btlgfx/menu segments).
-   Read the routine, note its inputs/outputs and the direct-page
-   variables it touches.
-3. **In-game observation**: snes9x via `tools/retro_dump.c`
-   (WRAM/VRAM dumps, battery saves, scripted input).
-4. **Peer implementations** (cross-checks only, never authority alone):
-   `~/DEV/FF4_PS1_DECOMP` (PSX port, C modules + decoded data),
-   `~/DEV/FF4KSTER_LINUX` (editor: rom offsets and field layouts),
-   `~/DEV/FF4_FROM_SOURCE/ff4recomp`, HSS_SNES.
-
-## Rules
-
-- **Never guess a table offset.** Search for a distinctive byte pattern
-  and verify the decode against a second source (e.g. the editor's
-  reader, or a VRAM capture).
-- **Watch for index-vs-value encodings.** A byte in the rip may be an
-  *index into a stat/group table* (FF4 does this for monster stats and
-  tile graphics) — check the editor's display (`index + 1`) and the
-  loader routine before using it.
-- **Write the note** as `docs/RESEARCH-<topic>.md`: the question, the
-  answer, the exact addresses/routines, the probe command, and what
-  remains uncertain.
-- **Hand off with an experiment**, not an opinion: "run X, compare Y".
-
-## Deliverable template
-
-```
-QUESTION: ...
-ANSWER: ...
-EVIDENCE: <routine@addr> <ROM offset> <capture path>
-PROBE: python3 tools/<probe>.py --verify   (expected: ...)
-UNCERTAIN: ...
-```
+Never write "it looks like". Either you reproduced it, or you say you did not.
+Finish by handing the note to the reasoning agent.

@@ -36,6 +36,7 @@ add_library(ff4_core STATIC
     src/engine/menu_engine.c
     src/engine/audio_engine.c
     src/engine/scene_machine.c
+    src/engine/ff4_ai.c
 )
 target_include_directories(ff4_core PUBLIC include PRIVATE external/cjson external/stb)
 target_link_libraries(ff4_core PUBLIC cjson m)
@@ -117,6 +118,11 @@ endif()
 add_executable(test_dialog tests/test_dialog.c)
 target_include_directories(test_dialog PRIVATE include)
 add_test(NAME dialog COMMAND test_dialog ${CMAKE_SOURCE_DIR}/data/gfx/window)
+
+add_executable(test_ai tests/test_ai.c)
+target_include_directories(test_ai PRIVATE include)
+target_link_libraries(test_ai PRIVATE ff4_core cjson)
+add_test(NAME ai COMMAND test_ai ${CMAKE_SOURCE_DIR}/data/battle/ai.json)
 
 add_executable(test_bundle tests/test_bundle.c)
 target_link_libraries(test_bundle PRIVATE ff4_core cjson)

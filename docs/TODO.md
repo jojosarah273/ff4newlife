@@ -1,4 +1,7 @@
-# TODO — current plan (audited)
+# TODO
+
+The machine-readable backlog is `docs/todos.json` (`tools/todo.py list|next|status`).
+This page keeps the narrative version. — current plan (audited)
 
 This file is the coordinator's live plan.  A milestone is done only when
 its guard exists, is external to the engine, and has been seen to fail.

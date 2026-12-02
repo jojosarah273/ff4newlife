@@ -3713,7 +3713,10 @@ int main(int argc, char **argv)
     { const char *wt = getenv("FF4_WARPTO");
 
       if (wt && *wt)
-          warp_to_map(atoi(wt)); }
+          warp_to_map(atoi(wt));
+      else if (!getenv("FF4_WORLD") && !getenv("FF4_SHOT") &&
+               !getenv("FF4_TITLE"))
+          warp_to_map(0);   /* interactive default: Baron town */ }
     /* the real opening: event 16 (intro scripts) through the event VM */
     if (getenv("FF4_OPENING") && game_ready) {
         event_start(16);
