@@ -42,7 +42,8 @@ python3 tools/ff4data.py >/dev/null
 python3 tools/ff4_palette_truth.py --export-npc >/dev/null
 python3 tools/ff4_palette_truth.py --export-palettes >/dev/null
 python3 tools/ff4_palette_truth.py --export-slots >/dev/null
-python3 tools/ff4_palette_truth.py --export-trig >/dev/null
+python3 tools/ff4_rom_triggers.py "$ROM" data/submaps >/dev/null   # ROM-direct (romhack-safe)
+python3 tools/ff4_palette_truth.py --export-trig >/dev/null || true
 echo "   packs + maps + NPCs + palettes + triggers written under data/"
 
 echo "== 2/3 building =="

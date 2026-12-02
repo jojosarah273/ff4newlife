@@ -46,7 +46,10 @@ def shot(world, step, out, delay=25):
     env = dict(os.environ)
     env.update({"FF4_WORLD": str(world), "FF4_MAPX": "99", "FF4_MAPY": "83",
                 "FF4_ZOOM": "1.0", "FF4_SHOT": str(out),
-                "FF4_SHOT_DELAY": str(delay)})
+                "FF4_SHOT_DELAY": str(delay),
+                # pin everything animated: an unpinned phase made this guard
+                # flaky (step k vs k+1 mixed animation deltas with lava deltas)
+                "FF4_NOANIM": "1", "FF4_NPCFREEZE": "1", "FF4_ANIMPHASE": "0"})
     if step is not None:
         env["FF4_LAVASTEP"] = str(step)
     subprocess.run(["timeout", "60", str(EXE)], env=env,

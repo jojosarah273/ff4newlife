@@ -67,11 +67,11 @@
     {
       "id": "romhack",
       "title": "ROM-agnostic extraction: a modified ROM changes the game data end to end",
-      "state": "ready",
+      "state": "done",
       "priority": 2,
       "type": "feature",
       "depends": [],
-      "guard": "",
+      "guard": "tools/verify_romhack.py",
       "notes": "Prove the engine does not depend on vanilla constants: patch a ROM byte (e.g. a chest item), re-extract, see it in the game. Foundation for romhacks/randomizers."
     },
     {
@@ -139,6 +139,36 @@
       ],
       "guard": "",
       "notes": "Match ROM regions byte-exactly against ai_cond_script.asm/ai_script_en.asm; unblocks ai-wiring."
+    },
+    {
+      "id": "sprites-viewport-clip",
+      "title": "Sprites are drawn outside the 256x224 SNES view (letterbox strays)",
+      "state": "ready",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Found by the visual corpus: ~94 stray non-black pixels per frame outside the game rect (actor/NPC sprites not clipped)."
+    },
+    {
+      "id": "dialogue-control-codes",
+      "title": "Expand dialogue control codes (\\\\charNN, icon codes) instead of showing ?",
+      "state": "ready",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "The Baron NPC line contains \\char09 and renders as '?': the message-box text path does not expand the character-name escapes."
+    },
+    {
+      "id": "visual-map-sweep",
+      "title": "Visual sweep: many field maps vs their exported PNG, flag jumbled frames",
+      "state": "ready",
+      "priority": 2,
+      "type": "tool",
+      "depends": [],
+      "guard": "",
+      "notes": "Extend the corpus beyond 16 curated screens: sample dozens of maps (incl. group-1 layouts and small rooms) and compare to data/submaps/<id>.png; the user reports jumbled field screens."
     }
   ]
 }

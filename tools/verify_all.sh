@@ -97,6 +97,9 @@ if ! skip_if_no_rom monster_stats; then
 TMO=120 run monster_stats    python3 tools/verify_monster_stats.py
 TMO=120 run ai_data          python3 tools/ff4_ai.py
 TMO=120 run ai_conds         python3 tools/verify_ai.py
+TMO=120 run rom_triggers     python3 tools/ff4_rom_triggers.py ff2.smc --verify
+TMO=300 run romhack          python3 tools/verify_romhack.py
+TMO=900 run visual_corpus    python3 tools/verify_visual_corpus.py
 fi
 
 if [ "${1:-}" != "quick" ]; then
