@@ -118,3 +118,22 @@ SRA (512 KiB), FIL, SND, CTL, TIM.
 Conclusion: battle art cannot be finished by palette probing; it needs
 the colour-math pipeline.  The capture, the state dumper and the chunk
 parser findings are pinned for that work.
+
+## Colour-math research (this pass)
+
+`btlgfx/btlgfx.asm`:
+- `UpdateColorMath @fc3e` drives only the *flash/transparency* effects
+  (`$ef87`, COLDATA at `$e0`/`$f433-$f435`, CGADSUB via `SetColorMath`),
+  not a per-scanline gradient.
+- `InitScrollHDMA @ebd2` builds the per-scanline HDMA tables:
+  `ScrollHDMATbl` (21 bytes of table pointers), then `$7d14`/`$7994`/
+  `$8094`/`$8314`/`$8af4` rows filled with decrementing BG3/BG2/…
+  v-scroll values (`$fe - row`), i.e. the battle backgrounds are
+  **scrolled per scanline by HDMA**, on top of CGRAM + colour math.
+- The battle gradient therefore comes from the HDMA-scrolled BG layer
+  (with its own CGRAM entries), not from a static tilemap.
+
+To finish battle art the engine needs a small **scanline compositor**:
+per row, apply the HDMA v-scroll table to the BG tile fetch, sample
+CGRAM, then apply CGADSUB/COLDATA.  The data (tables, captures, state
+dumper) is pinned; this is the next milestone's engineering scope.
