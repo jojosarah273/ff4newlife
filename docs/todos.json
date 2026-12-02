@@ -143,11 +143,11 @@
     {
       "id": "sprites-viewport-clip",
       "title": "Sprites are drawn outside the 256x224 SNES view (letterbox strays)",
-      "state": "ready",
+      "state": "done",
       "priority": 1,
       "type": "feature",
       "depends": [],
-      "guard": "",
+      "guard": "tools/verify_visual_corpus.py",
       "notes": "Found by the visual corpus: ~94 stray non-black pixels per frame outside the game rect (actor/NPC sprites not clipped)."
     },
     {

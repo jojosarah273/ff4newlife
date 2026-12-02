@@ -156,6 +156,22 @@ def main():
         if kind == "dialogue":
             if not (set(cols) & WIN):
                 fails.append(f"{name}: dialogue window colour missing")
+        # nothing may be drawn outside the 256x224 SNES view (letterbox)
+        full = Image.open(OUT / f"{name}.png").convert("RGB")
+        ox, oy = (full.width - VIEW[0]) // 2, (full.height - VIEW[1]) // 2
+        stray = 0
+        for yy in range(full.height):
+            for xx in range(full.width):
+                if ox <= xx < ox + VIEW[0] and oy <= yy < oy + VIEW[1]:
+                    continue
+                if full.getpixel((xx, yy)) != (0, 0, 0):
+                    stray += 1
+                    if stray > 0:
+                        break
+            if stray:
+                break
+        if stray:
+            fails.append(f"{name}: pixels drawn outside the SNES view")
 
         if not update and name in gold and gold[name] != ha:
             fails.append(f"{name}: golden hash changed ({gold[name][:8]} -> {ha[:8]})")

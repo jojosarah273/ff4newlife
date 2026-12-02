@@ -4116,6 +4116,11 @@ int main(int argc, char **argv)
         /* ---- draw ---- */
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 0xFF);
         SDL_RenderClear(ren);
+        /* keep every scene blit inside the 256x224 SNES view: sprites and
+         * overlays used to bleed into the letterbox (visual-corpus finding) */
+        SDL_RenderSetClipRect(ren, &(SDL_Rect){
+            (win_w - (int)(vw * zoom)) / 2, (win_h - (int)(vh * zoom)) / 2,
+            (int)(vw * zoom), (int)(vh * zoom) });
 
         if (battle_active) {
             draw_battle(ren);
@@ -4173,6 +4178,7 @@ int main(int argc, char **argv)
             if (menu_open)
                 draw_menu(ren, mox, moy, zoom);
         }
+        SDL_RenderSetClipRect(ren, NULL);
         SDL_RenderPresent(ren);
 
         ++frame_counter;
