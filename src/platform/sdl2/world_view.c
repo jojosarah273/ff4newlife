@@ -2402,6 +2402,34 @@ static void game_sync_position(void)
 
 /* ---- text pages ---------------------------------------------------- */
 
+/* Character id -> display name.  db->chars covers the 14 CharProp rows; the
+ * event text also uses the alternate instances ($0A Tellah-2, $0C Tellah-3,
+ * $0D Yang-2, $0F Kain-2, $10 Rosa-2, $11 Rydia-adult, $14 Kain-3) and the
+ * event-only Anna ($16, characterNames[13]).  Instances resolve to their
+ * base character; Anna is the one literal. */
+static const char *sm_char_name(uint8_t id)
+{
+    static const struct { uint8_t id, base; } alias[] = {
+        { 0x0A, 0x04 }, { 0x0C, 0x04 }, { 0x0D, 0x07 }, { 0x0F, 0x02 },
+        { 0x10, 0x06 }, { 0x11, 0x03 }, { 0x14, 0x02 },
+    };
+    const FF4_CharDef *cd;
+    size_t i;
+
+    if (id == 0x16)
+        return "Anna";                 /* ROM characterNames[13] */
+    cd = game_ready ? ff4_char(&pdb, id) : NULL;
+    if (cd && cd->name[0])
+        return cd->name;
+    for (i = 0; i < sizeof alias / sizeof alias[0]; ++i)
+        if (alias[i].id == id) {
+            cd = game_ready ? ff4_char(&pdb, alias[i].base) : NULL;
+            if (cd && cd->name[0])
+                return cd->name;
+        }
+    return NULL;
+}
+
 /* clean \\charNN escapes, word-wrap into 26-column lines, 4 per page */
 static void dlg_set_text(const char *src)
 {
@@ -2412,6 +2440,24 @@ static void dlg_set_text(const char *src)
         char ch = src[k];
 
         if (ch == '\\') {
+            /* \charNN = the name of character NN (the ROM's event text
+             * uses it constantly: "\char09 was arrested"); other escapes
+             * are icons/pauses we cannot draw yet -> '?' */
+            if (!strncmp(src + k, "\\char", 5) && isxdigit((unsigned char)src[k + 5]) &&
+                isxdigit((unsigned char)src[k + 6])) {
+                char hex[3] = { src[k + 5], src[k + 6], 0 };
+                const char *nm = game_ready
+                    ? sm_char_name((uint8_t)strtol(hex, NULL, 16)) : NULL;
+
+                if (nm) {
+                    int j;
+
+                    for (j = 0; nm[j] && m < (int)sizeof clean - 1; ++j)
+                        clean[m++] = nm[j];
+                    k += 6;
+                    continue;
+                }
+            }
             while (src[k + 1] && isalnum((unsigned char)src[k + 1]))
                 ++k;
             clean[m++] = '?';
@@ -3684,6 +3730,19 @@ int main(int argc, char **argv)
           keys_script_parse(ks); }
     dlg_load();
     game_init();
+    { const char *tx = getenv("FF4_TEXT");
+
+      if (tx && *tx) {      /* text-expansion probe: FF4_TEXT="...\char09..."
+                             * prints the paginated box text and exits */
+          int pg, ln;
+
+          dlg_set_text(tx);
+          for (pg = 0; pg < dlg_npages; ++pg)
+              for (ln = 0; ln < FF4_DLG_LINES; ++ln)
+                  if (dlg_page[pg][ln][0])
+                      printf("[text] %d:%d:%s\n", pg, ln, dlg_page[pg][ln]);
+          return 0;
+      } }
     if ((e = getenv("FF4_FACING")) && *e)
         facing = atoi(e) & 3;
     { const char *aw = getenv("FF4_AUTOWALK");

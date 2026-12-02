@@ -153,11 +153,11 @@
     {
       "id": "dialogue-control-codes",
       "title": "Expand dialogue control codes (\\\\charNN, icon codes) instead of showing ?",
-      "state": "ready",
+      "state": "done",
       "priority": 1,
       "type": "feature",
       "depends": [],
-      "guard": "",
+      "guard": "tools/verify_text.py",
       "notes": "The Baron NPC line contains \\char09 and renders as '?': the message-box text path does not expand the character-name escapes."
     },
     {
