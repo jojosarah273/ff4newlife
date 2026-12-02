@@ -32,3 +32,47 @@ failed is unproven; this file records the demonstration.
   not proof — pin one side to ROM/emulator data.
 - Empty regions pass trivially; assert a minimum ink/pixel count.
 - Phase pins must actually change the output (assert a diff).
+
+## Guard inventory (generated)
+
+<!-- GUARDS:BEGIN -->
+| guard | command |
+|---|---|
+| `everything` | `#` |
+| `unit_tests` | `./build/test_dialog` |
+| `ctest` | `bash` |
+| `palette_tables` | `python3` |
+| `window_font` | `python3` |
+| `anim_gfx_data` | `python3` |
+| `message_box` | `python3` |
+| `layouts_from_rom` | `python3` |
+| `ff4data_packs` | `python3` |
+| `warp_audit` | `python3` |
+| `field_animation` | `python3` |
+| `submap_view` | `python3` |
+| `lava_palette` | `python3` |
+| `layout_group` | `python3` |
+| `bridge_z` | `python3` |
+| `world_tile_report` | `python3` |
+| `water_models` | `python3` |
+| `world_water` | `python3` |
+| `play` | `python3` |
+| `full_game` | `python3` |
+| `char_stats` | `python3` |
+| `spells` | `python3` |
+| `npc_switch` | `python3` |
+| `levelup` | `python3` |
+| `battle_scene` | `python3` |
+| `monster_stats` | `python3` |
+| `ai_data` | `python3` |
+| `ai_conds` | `python3` |
+| `rom_triggers` | `python3` |
+| `romhack` | `python3` |
+| `visual_corpus` | `python3` |
+| `text_expand` | `python3` |
+| `pi_todo_sync` | `python3` |
+| `emu_warp` | `python3` |
+| `audit_project` | `python3` |
+| `release` | `python3` |
+| `sprite_sweep` | `python3` |
+<!-- GUARDS:END -->

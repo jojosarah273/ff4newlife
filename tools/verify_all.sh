@@ -103,6 +103,8 @@ TMO=900 run visual_corpus    python3 tools/verify_visual_corpus.py
 TMO=120 run text_expand      python3 tools/verify_text.py
 TMO=60  run pi_todo_sync     python3 tools/verify_pi_todo.py
 TMO=300 run emu_warp         python3 tools/verify_emu_warp.py
+TMO=180 run audit_project    python3 tools/audit_project.py
+TMO=300 run release          python3 tools/verify_release.py
 fi
 
 if [ "${1:-}" != "quick" ]; then

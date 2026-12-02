@@ -229,6 +229,16 @@
       "depends": [],
       "guard": "",
       "notes": "Baron matches. Map 60 emu capture came back black: the our-id+3 mapping is not universal and/or the map needs entry state. Build the capture set map-by-map, then classify diffs."
+    },
+    {
+      "id": "release-clean",
+      "title": "Clean playable release (no demos/test assets) with a guard",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_release.py",
+      "notes": "tools/package_release.sh builds dist/ff4newlife (ff4 + run.sh + README + runtime data only, 29 MB tar); tools/verify_release.py checks cleanliness and that it opens the game."
     }
   ]
 }
