@@ -30,3 +30,18 @@ Commands
 * `tools/todo.py status` — counts and the honest readiness percentage
 
 Invariant: a `done` item must name a guard that runs in `verify_all.sh`.
+
+## The pi Todo engine (mandatory)
+
+This repository also runs the pi extensions `@juicesharp/rpiv-todo` and
+`@dumbmice/pi-todo-loop`. Every backlog change MUST be mirrored into the
+extension state:
+
+* `tools/todo.py` calls `tools/pi_todo.py sync` on every save — do not bypass
+  it;
+* `tools/pi_todo.py pull` copies status changes made via the `todo` tool back
+  into `docs/todos.json`;
+* `tools/verify_pi_todo.py` is the guard (registered in `verify_all.sh`).
+
+Contract: `docs/TODO-ENGINE.md`; root `AGENTS.md` repeats it for
+post-compaction sessions.

@@ -173,7 +173,7 @@
     {
       "id": "layout-group1-origin",
       "title": "Group-1 layouts are offset by one cell vs their export (camera origin)",
-      "state": "ready",
+      "state": "doing",
       "priority": 1,
       "type": "feature",
       "depends": [],
@@ -189,6 +189,16 @@
       "depends": [],
       "guard": "",
       "notes": "Two-capture protocol shows unstable frames (e.g. maps 64/72/88/168/208/296). Not map bugs; individual runs are deterministic. Needs a 'shot after map load' handshake (engine prints [submap] ready) before the sweep can become a guard."
+    },
+    {
+      "id": "report-csv",
+      "title": "Report: export the project state (guards, todos, assets) as CSV",
+      "state": "ready",
+      "priority": 3,
+      "type": "tool",
+      "depends": [],
+      "guard": "",
+      "notes": "CLI in the style of the README example: one command, machine-readable output, usable by CI."
     }
   ]
 }

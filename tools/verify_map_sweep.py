@@ -64,6 +64,7 @@ def shot(mid, cx, cy, out, g1, delay=45):
     env = dict(os.environ, FF4_WARPTO=str(mid), FF4_MAPX=str(cx), FF4_MAPY=str(cy),
                FF4_ZOOM="1.0", FF4_NPCFREEZE="1", FF4_NOANIM="1",
                FF4_SHOT=str(out), FF4_SHOT_DELAY=str(delay),
+               FF4_SHOT_READY="1",   # never shoot the world before the map
                FF4_LAYOUTG1="1" if g1 else "0")
     subprocess.run(["timeout", "60", str(EXE)], env=env, capture_output=True, timeout=90)
     return Path(out).exists()

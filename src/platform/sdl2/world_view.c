@@ -3695,6 +3695,7 @@ int main(int argc, char **argv)
 {
     const char *e;
     int world_env = -1, shot_frame = -1, shot_taken = 0;
+    int max_frames = -1;                /* FF4_MAXFRAMES: hard stop */
     double zoom_env = 1.0;
     int whole_map = 0, quit = 0;
     SDL_Window *win = NULL;
@@ -3753,6 +3754,8 @@ int main(int argc, char **argv)
           else if (!strcmp(aw, "down")) autowalk = 2;
           else if (!strcmp(aw, "left")) autowalk = 3;
       } }
+    if ((e = getenv("FF4_MAXFRAMES")))
+        max_frames = atoi(e);
     if ((e = getenv("FF4_SHOT"))) {
         const char *d = getenv("FF4_SHOT_DELAY");
 
@@ -4241,12 +4244,38 @@ int main(int argc, char **argv)
         SDL_RenderPresent(ren);
 
         ++frame_counter;
+        /* FF4_SHOT_READY=1 makes the shot wait until the requested sub-map
+         * is really loaded: a fixed frame number sometimes fired while the
+         * engine still showed the world, which made the map sweep flaky.
+         * The delay then counts frames AFTER the map is ready. */
+        {
+            static int ready_at = -1;
+            const char *rd = getenv("FF4_SHOT_READY");
+
+            if (rd && *rd && atoi(rd)) {
+                int loaded = !in_world && sm_w > 0 && sm_h > 0;
+
+                if (!loaded) {
+                    /* keep pushing the shot out, but never hang: after 400
+                     * frames (a map without a pack, a failed warp) shoot
+                     * whatever is on screen so the harness stays bounded */
+                    shot_frame = (int)frame_counter < 400
+                                     ? (int)frame_counter
+                                     : (int)frame_counter + 2;
+                } else if (ready_at < 0) {
+                    ready_at = (int)frame_counter;
+                    shot_frame = ready_at + atoi(getenv("FF4_SHOT_DELAY") ?: "25");
+                }
+            }
+        }
         if (shot_frame >= 0 && !shot_taken &&
             (int)frame_counter > shot_frame) {
             save_shot(ren);
             shot_taken = 1;
             quit = 1;              /* the shot harness is bounded */
         }
+        if (max_frames > 0 && (int)frame_counter >= max_frames)
+            quit = 1;             /* a capture/endurance run must always end */
         if (!getenv("FF4_FAST"))
             SDL_Delay(16);        /* ~60 fps; FF4_FAST runs the loop flat
                                    * out for endurance tests */

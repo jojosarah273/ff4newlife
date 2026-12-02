@@ -101,6 +101,7 @@ TMO=120 run rom_triggers     python3 tools/ff4_rom_triggers.py ff2.smc --verify
 TMO=300 run romhack          python3 tools/verify_romhack.py
 TMO=900 run visual_corpus    python3 tools/verify_visual_corpus.py
 TMO=120 run text_expand      python3 tools/verify_text.py
+TMO=60  run pi_todo_sync     python3 tools/verify_pi_todo.py
 fi
 
 if [ "${1:-}" != "quick" ]; then
