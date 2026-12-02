@@ -23,6 +23,11 @@ commit.
 | menu equip actions | done | `ctest` |
 | save / load | done | `play` |
 | whole-game build + loop | done | `full_game` |
+| shop buy/sell | done | `ctest`, `play` |
+| spell lists (class table) | done | `spells` |
+| battle magic UI | done | `battle_scene` |
+| save v2 (story state) | done | `play` |
+| event battle/shop/inn | done | `play` (shop) |
 | story opening (event 16) | runs (WAIT/map/diag) | opt-in `FF4_OPENING` |
 
 ## Next milestones, in order
@@ -52,9 +57,12 @@ commit.
 5. **Core/platform split** — move the playable state machine from
    `world_view.c` into `src/engine/field_scene.c`; the SDL host and a
    null/Android host then drive one `tick(input)`.
-6. **Battle depth** — spells/ATB actions, monster AI scripts
-   (`monsterAction`), multi-target, statuses in battle (the engine has
-   the rules; the UI/wiring is partial).
+6. **Battle depth** — magic commands are wired and guarded.  Remaining:
+   monster AI scripts (`battle/ai.asm`): `monsterScript[id]` is a
+   60-byte condition script and `monsterAction` the action scripts; the
+   engine's picker is still a stub (first action only).  The rip blobs
+   show 2-byte condition entries + 0xFF terminators; the next probe is
+   to decode a known monster's script against its observed behaviour.
 7. **Opening sequence on the real renderer** — title art decode
    (`docs/RESEARCH-TITLE.md`), then event 16 through the event VM.
 8. **Modern amenities** — arbitrary resolutions (done: window scaling),
