@@ -278,6 +278,8 @@ int main(int argc, char **argv)
     bool (*r_load)(const struct retro_game_info *);
     void (*r_run)(void);
     void *(*r_mem)(unsigned);
+    size_t (*r_ser_size)(void);
+    bool (*r_ser)(void *, size_t);
     void (*r_setcport)(unsigned, unsigned);
     void (*r_reset)(void);
     bool (*r_setpix)(enum retro_pixel_format);
@@ -328,6 +330,8 @@ int main(int argc, char **argv)
                                                               "retro_load_game");
     r_run = (void (*)(void))dlsym(core, "retro_run");
     r_mem = (void *(*)(unsigned))dlsym(core, "retro_get_memory_data");
+    r_ser_size = (size_t (*)(void))dlsym(core, "retro_serialize_size");
+    r_ser = (bool (*)(void *, size_t))dlsym(core, "retro_serialize");
     r_setcport = (void (*)(unsigned, unsigned))dlsym(
         core, "retro_set_controller_port_device");
     r_reset = (void (*)(void))dlsym(core, "retro_reset");
@@ -496,6 +500,26 @@ int main(int argc, char **argv)
                 }
             }
         }
+        { const char *sp = getenv("FF4_STATE_OUT");
+          const char *sat = getenv("FF4_STATE_AT");
+
+          if (sp && r_ser_size && r_ser &&
+              (sat ? atoi(sat) == i : 1)) {
+              size_t ssz = r_ser_size();
+              void *sb = malloc(ssz);
+
+              if (sb && r_ser(sb, ssz)) {
+                  FILE *sf = fopen(sp, "wb");
+
+                  if (sf) {
+                      fwrite(sb, 1, ssz, sf);
+                      fclose(sf);
+                      fprintf(stderr, "[state] %zu bytes -> %s (frame %d)\n",
+                              ssz, sp, i);
+                  }
+              }
+              free(sb);
+          } }
         if (vevery && vout && r_mem && i >= vfrom && i < vto &&
             (i % atoi(vevery)) == 0) {
             const unsigned char *vr =

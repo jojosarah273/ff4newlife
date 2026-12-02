@@ -65,3 +65,24 @@ out a simple global colour map and points at a per-scanline *scroll*
 Next: fit the BG vertical scroll per scanline from the capture (the
 `UpdateScrollRegs`/HDMA tables), then re-run the matcher; or read CGRAM
 from a savestate.
+
+## CGRAM via savestate (new capability)
+
+`tools/retro_dump.c` can now dump the core savestate
+(`FF4_STATE_OUT` + `FF4_STATE_AT=<frame>`); `retro_serialize` gives the
+full PPU state including CGRAM.  For the pinned battle (frame 6200,
+823409-byte state):
+
+- a 512-byte block at state offset **0x1f759** contains **all 22**
+  distinct colours of the battle screen converted to BGR555;
+- converting the screen pixels back through that table leaves
+  **24853 / 57344 px (43%) unmapped** -> the battle display applies
+  colour math (gradient/darkening), confirming the earlier hypothesis;
+- matching the mapped 8x8 index blocks against VRAM 4bpp tiles still
+  gives **0/576** exact matches, so either the CGRAM block is not the
+  live CGRAM in order (the state may store it byte-swapped or as a copy)
+  or the BG tile/map bases differ from `$4010`/`$5800`.
+
+Next probes: try byte-swapped CGRAM; locate the exact `CGADD`/CGRAM
+fields in the state chunk structure (snes9x serialises named chunks);
+then re-run the index-block matcher with the corrected table and bases.
