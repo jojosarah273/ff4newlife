@@ -4253,13 +4253,14 @@ int main(int argc, char **argv)
             const char *rd = getenv("FF4_SHOT_READY");
 
             if (rd && *rd && atoi(rd)) {
-                int loaded = !in_world && sm_w > 0 && sm_h > 0;
+                int loaded = !in_world && pk_loaded;  /* pk_loaded is the
+                    * real "pack is in memory" flag (sm_w/sm_h are unused) */
 
                 if (!loaded) {
                     /* keep pushing the shot out, but never hang: after 400
                      * frames (a map without a pack, a failed warp) shoot
                      * whatever is on screen so the harness stays bounded */
-                    shot_frame = (int)frame_counter < 400
+                    shot_frame = (int)frame_counter < 150
                                      ? (int)frame_counter
                                      : (int)frame_counter + 2;
                 } else if (ready_at < 0) {

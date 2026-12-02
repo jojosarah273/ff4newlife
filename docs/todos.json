@@ -173,12 +173,12 @@
     {
       "id": "layout-group1-origin",
       "title": "Group-1 layouts are offset by one cell vs their export (camera origin)",
-      "state": "doing",
+      "state": "blocked",
       "priority": 1,
       "type": "feature",
       "depends": [],
       "guard": "",
-      "notes": "verify_map_sweep: maps 64 (3610 px), 88, 104 (174 px) after allowing a 16 px shift; group 0 is exact everywhere sampled. Likely the group-1 content origin is not applied to the camera."
+      "notes": "verify_map_sweep: maps 64 (3610 px), 88, 104 (174 px) after allowing a 16 px shift; group 0 is exact everywhere sampled. Likely the group-1 content origin is not applied to the camera.\nBLOCKED: diagnosed: not a group-1 origin bug. The camera formulas match; the content box differs between engine (opaque) and exporter (non-black). Superseded by contentbox-unify."
     },
     {
       "id": "sweep-capture-race",
@@ -199,6 +199,16 @@
       "depends": [],
       "guard": "",
       "notes": "CLI in the style of the README example: one command, machine-readable output, usable by CI."
+    },
+    {
+      "id": "contentbox-unify",
+      "title": "Unify the content-box definition (engine opaque-pixel box vs export non-black box)",
+      "state": "ready",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Camera formulas are identical (verified: cam_x = cell*16-112, cam_y = cell*16-111). Maps 64/248 shift by 8-16 px because sm_pack_compute_box() bounds (base|front)&0xFFFFFF != 0 (black-but-opaque tiles count) while the export/guard bounds non-black pixels. Better: derive the box from map cell bounds (sm_w x sm_h), which is what the game clamps to, and update verify_submap_view/verify_map_sweep to match."
     }
   ]
 }
