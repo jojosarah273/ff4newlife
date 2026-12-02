@@ -209,6 +209,26 @@
       "depends": [],
       "guard": "",
       "notes": "Camera formulas are identical (verified: cam_x = cell*16-112, cam_y = cell*16-111). Maps 64/248 shift by 8-16 px because sm_pack_compute_box() bounds (base|front)&0xFFFFFF != 0 (black-but-opaque tiles count) while the export/guard bounds non-black pixels. Better: derive the box from map cell bounds (sm_w x sm_h), which is what the game clamps to, and update verify_submap_view/verify_map_sweep to match."
+    },
+    {
+      "id": "tool-emu-warp",
+      "title": "Tool: debug ROM + emulator warp for per-map ground truth",
+      "state": "done",
+      "priority": 1,
+      "type": "tool",
+      "depends": [],
+      "guard": "tools/verify_emu_warp.py",
+      "notes": "BUILT: third_party/ff4 ff4-en-debug (SKIP_INTRO) with DEBUG_START_MAP/X/Y; tools/emu_warp.py patches a ROM copy per map and captures with retro_dump (Start/A route). Verified: $1700=3 shows Town of Baron."
+    },
+    {
+      "id": "emucap-compare",
+      "title": "Compare engine vs emulator per map (tileset/palette/layout), excluding name windows",
+      "state": "ready",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": "Baron matches. Map 60 emu capture came back black: the our-id+3 mapping is not universal and/or the map needs entry state. Build the capture set map-by-map, then classify diffs."
     }
   ]
 }

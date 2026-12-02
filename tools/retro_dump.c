@@ -500,6 +500,30 @@ int main(int argc, char **argv)
                 }
             }
         }
+        /* FF4_WARP_AT=f FF4_WARP_MAP=m FF4_WARP_X=x FF4_WARP_Y=y:
+         * debug-ROM warp: poke WRAM $1700 (map), $1706/$1707 (dest cell)
+         * and set $cd=1 so the field loop takes the LoadMap branch.
+         * System RAM is $7E:0000 based (0x20000 bytes). */
+        { const char *wat = getenv("FF4_WARP_AT");
+
+          if (wat && atoi(wat) == i && r_mem) {
+              unsigned char *ram = (unsigned char *)r_mem(2);
+              const char *mp = getenv("FF4_WARP_MAP");
+              const char *wx = getenv("FF4_WARP_X");
+              const char *wy = getenv("FF4_WARP_Y");
+              const char *lg = getenv("FF4_WARP_G1");
+
+              if (ram) {
+                  ram[0x1700] = (unsigned char)(mp ? atoi(mp) : 0);
+                  ram[0x1701] = (unsigned char)(lg ? atoi(lg) : 0);
+                  ram[0x1702] = 0;
+                  ram[0x1706] = (unsigned char)(wx ? atoi(wx) : 8);
+                  ram[0x1707] = (unsigned char)(wy ? atoi(wy) : 8);
+                  ram[0xcd] = 1;
+                  fprintf(stderr, "[warp] frame %d -> map %d at (%d,%d) g1=%d\n",
+                          i, ram[0x1700], ram[0x1706], ram[0x1707], ram[0x1701]);
+              }
+          } }
         { const char *sp = getenv("FF4_STATE_OUT");
           const char *sat = getenv("FF4_STATE_AT");
 
