@@ -96,3 +96,25 @@ block is not the live CGRAM in display order (snes9x stores the PPU
 state in named chunks; the block may be a copy or a differently ordered
 array).  The next probe is to parse the snes9x state chunk headers and
 read the actual `CGADD`/CGRAM fields, then rerun this matcher.
+
+## Definitive finding (savestate chunk format)
+
+The snes9x libretro state is chunked as `TAG:<6 digits>:<payload>`, and
+**the six digits are DECIMAL, not hex** (`PPU:002652:` = 2652 bytes).
+Chunks: NAM, CPU, REG, **PPU (2652 B)**, DMA, VRA (64 KiB), RAM (128 KiB),
+SRA (512 KiB), FIL, SND, CTL, TIM.
+
+- The **live CGRAM inside the PPU chunk does NOT contain the battle
+  screen's colours** (only 4 of 22): the screen is post-colour-math.
+- The 512-byte block in RAM that held all 22 colours is the game's
+  **staged palette buffer** (FF4 builds palettes in WRAM and DMAs them),
+  i.e. the *post-computation* palette, not CGRAM.
+- Therefore a pixel-exact battle-background/monster decode requires
+  reproducing FF4's battle **colour math / HDMA gradient**, not just the
+  palette.  That is the next engineering milestone (fixed-point per
+  scanline: the `$2101`-area colour-math registers are driven from
+  `UpdateScrollRegs`/HDMA tables).
+
+Conclusion: battle art cannot be finished by palette probing; it needs
+the colour-math pipeline.  The capture, the state dumper and the chunk
+parser findings are pinned for that work.

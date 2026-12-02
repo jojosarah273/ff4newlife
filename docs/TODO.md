@@ -47,13 +47,14 @@ commit.
    ROM decode (table found byte-identically), demonstrated failing by
    ignoring the switch.  The sprite sweep's reference applies the same
    rule (223 testable NPCs, 0 mismatched).
-3. **Battle art** — the capture is pinned and **CGRAM is now readable**
-   via a dumped savestate (`FF4_STATE_OUT`).  All 22 battle colours are
-   in a 512-byte state block; 43% of screen pixels are off-palette
-   (colour math confirmed), and the tile matcher still fails -> next:
-   byte-swap the CGRAM table / parse the snes9x chunk headers, then
-   re-run with the corrected table and BG bases.  See
-   `docs/RESEARCH-BATTLE-ART.md`.
+3. **Battle art** — RESOLVED to a root cause: the savestate chunk format
+   is parsed (lengths are decimal), the live CGRAM is in the PPU chunk
+   and does NOT contain the screen's colours: the battle display is
+   post-**colour-math**.  The 512-byte RAM block holding them is the
+   game's staged palette.  Finishing battle art therefore requires
+   implementing the battle colour-math/HDMA gradient (the next
+   milestone), not more palette probing.  All captures + the chunk
+   parser are pinned in `docs/RESEARCH-BATTLE-ART.md`.
 4. **Mode-7 world composer** — the underground water palette and the
    `$2400→screen` packing (`docs/WATER-ANIM.md`).
 5. **Core/platform split** — move the playable state machine from
