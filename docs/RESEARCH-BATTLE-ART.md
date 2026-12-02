@@ -86,3 +86,13 @@ full PPU state including CGRAM.  For the pinned battle (frame 6200,
 Next probes: try byte-swapped CGRAM; locate the exact `CGADD`/CGRAM
 fields in the state chunk structure (snes9x serialises named chunks);
 then re-run the index-block matcher with the corrected table and bases.
+
+## Probe 3 result (CGRAM alignment)
+
+A brute force over 512-byte state offsets 0x1F400..0x1F960, both byte
+orders, three tile bases (`$0000`/`$4000`/`$4010`) and both tilemaps
+(`$5800`/`$5C00`) reached only **24%** agreement at best: the 512-byte
+block is not the live CGRAM in display order (snes9x stores the PPU
+state in named chunks; the block may be a copy or a differently ordered
+array).  The next probe is to parse the snes9x state chunk headers and
+read the actual `CGADD`/CGRAM fields, then rerun this matcher.
