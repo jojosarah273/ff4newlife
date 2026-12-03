@@ -345,6 +345,16 @@
       "depends": [],
       "guard": "tools/verify_visual_corpus.py",
       "notes": "FIXED: SDL_RENDERER_PRESENTVSYNC with a 1/60.0988 s tick counter; fixed SDL_Delay(16) drifted against the display and caused judder. Software renderer fallback for headless/no-GL."
+    },
+    {
+      "id": "asm-movement",
+      "title": "Movement/pose cadence read from field/move.asm and applied",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_visual_corpus.py",
+      "notes": "Rates 1/2/4/8 px per frame (PlayerSpeedTbl/PlayerMoveRateTbl); $7b increments only while moving; pose=($7b>>3)&3 = 8 moving frames per pose; 1-px dip on one pose. Autowalk path now advances the pose clock too."
     }
   ]
 }

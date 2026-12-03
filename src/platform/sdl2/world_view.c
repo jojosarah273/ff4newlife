@@ -850,6 +850,7 @@ static int spr_loaded;
 /* facing & animation state ($1705, $7b, $06 in DrawPlayerSub) */
 static int facing = 2;              /* down */
 static int moving;                  /* $ab */
+static unsigned walk_anim;          /* $7b while moving: pose clock */
 static int party_frame;             /* $7b */
 static int move_phase;              /* $ab bit 0 analogue */
 
@@ -962,15 +963,15 @@ static void spr_tile(SDL_Renderer *r, int tile, int flip,
 static void draw_actor_half(SDL_Renderer *r, int sx, int sy, double z,
                             int half)
 {
-    /* Walk cycle locked to DISTANCE, not wall-clock: the SNES advances the
-     * player's leg frame as the party steps (field/sprite.asm drives the
-     * frame from the step counter).  Four phases over 16 px of travel, with
-     * the 1-px body bob on the two middle phases (the $06 rule).  The old
-     * free-running (party_frame & 8) toggle made the actor look static at
-     * 60 fps and out of sync with the feet. */
-    int phase = (move_phase >> 1) & 3;   /* a leg change every 2 px */
+    /* ROM rule (field/move.asm @a884 + field/sprite.asm @b20f):
+     *   $7b increments ONCE PER MOVING FRAME, and the pose is ($7b >> 3) & 3
+     *   - a pose change every 8 moving frames (7.5 Hz), not every 2 px.
+     * My earlier per-2px cadence flickered the legs at 30 Hz (the "jerky"
+     * report) and bobbed at the same rate.  The 1-px body dip ($06) lasts one
+     * 8-frame pose (phase 2). */
+    int phase = (walk_anim >> 3) & 3;
     int frame = facing * 2 + ((moving && (phase & 1)) ? 1 : 0);
-    int bob = (moving && (phase == 1 || phase == 2)) ? 1 : 0;
+    int bob = (moving && phase == 2) ? 1 : 0;
     int k;
 
     if (frame < 0 || frame > 7)
@@ -4092,6 +4093,7 @@ int main(int argc, char **argv)
                     ax += dx;
                     ay += dy;
                     ++move_phase;
+                    ++walk_anim;        /* $7b: only advances while moving */
                     if ((int)ax / 16 != ocx || (int)ay / 16 != ocy) {
                         int nc2 = (int)ay / 16 * 32 + (int)ax / 16;
 
@@ -4156,6 +4158,7 @@ int main(int argc, char **argv)
                   ax += dx;
                   ay += dy;
                   ++move_phase;
+                  ++walk_anim;   /* the pose clock advances with the steps */
               }
               ++party_frame; }
         } else if (tile_report) {
@@ -4184,6 +4187,7 @@ int main(int argc, char **argv)
                     world_passable(cellx, celly)) {
                     ax += dx; ay += dy;
                     ++move_phase;
+                    ++walk_anim;
                     world_try_encounter();
                 }
             }

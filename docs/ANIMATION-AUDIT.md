@@ -7,10 +7,16 @@ the real cadence, which is then compared with the engine.
 
 ## Measured so far
 
-* **Player walk** — snes9x frames 420–480 at Baron show a 4-phase leg cycle
-  advancing with movement.  The engine now uses `phase = (move_phase >> 2) & 3`
-  (distance-locked) with the 1-px body bob on the middle phases; verified by
-  three distinct actor frames in six captures.
+* **Player walk** — pinned from `field/move.asm @a884` and
+  `field/sprite.asm @b20f`: `$7b` increments **once per moving frame** and the
+  pose is `($7b >> 3) & 3`, i.e. a pose change every **8 moving frames**
+  (7.5 Hz), with the `$06` 1-px body dip lasting one pose.  The engine now uses
+  `phase = (walk_anim >> 3) & 3`, `walk_anim` advancing only on successful
+  steps; the previous 2-px cadence flickered at 30 Hz (the "jerky" report).
+* **Movement rates** — `PlayerSpeedTbl = 0,1,2,1,3,3,3` (vehicle id) indexes
+  `PlayerMoveRateTbl = 1,2,4,8` px/frame, added to the `$5a`/`$5c` scroll
+  accumulators at 60 fps; the map cell changes when the low nibble wraps
+  (`MapSizeMask`).  On foot = 1 px/frame, which is what the engine does.
 * **World ocean** — an ocean block at (99,83) changes on ~42 of 120 captured
   frames, run lengths mostly 1–2 frames, i.e. far faster than the 4-phase /
   8-frame model the engine uses.  This is the "water is completely wrong"
