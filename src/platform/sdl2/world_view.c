@@ -968,7 +968,7 @@ static void draw_actor_half(SDL_Renderer *r, int sx, int sy, double z,
      * the 1-px body bob on the two middle phases (the $06 rule).  The old
      * free-running (party_frame & 8) toggle made the actor look static at
      * 60 fps and out of sync with the feet. */
-    int phase = (move_phase >> 2) & 3;
+    int phase = (move_phase >> 1) & 3;   /* a leg change every 2 px */
     int frame = facing * 2 + ((moving && (phase & 1)) ? 1 : 0);
     int bob = (moving && (phase == 1 || phase == 2)) ? 1 : 0;
     int k;
@@ -3829,8 +3829,14 @@ int main(int argc, char **argv)
                 "FF4_SHOT_DELAY=25 ./build/ff4_world\n");
         return 1;
     }
-    if (SDL_CreateWindowAndRenderer(WIN_DEFAULT_W, WIN_DEFAULT_H,
-                                    SDL_WINDOW_RESIZABLE, &win, &ren) != 0) {
+    win = SDL_CreateWindow("FINAL FANTASY IV - New Life",
+                           SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                           WIN_DEFAULT_W, WIN_DEFAULT_H, SDL_WINDOW_RESIZABLE);
+    ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED |
+                                        SDL_RENDERER_PRESENTVSYNC) : NULL;
+    if (win && !ren)   /* no GL (headless, some drivers): software is fine */
+        ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    if (!win || !ren) {
         fprintf(stderr, "SDL window: %s\n", SDL_GetError());
         return 1;
     }
@@ -4328,9 +4334,29 @@ int main(int argc, char **argv)
         }
         if (max_frames > 0 && (int)frame_counter >= max_frames)
             quit = 1;             /* a capture/endurance run must always end */
-        if (!getenv("FF4_FAST"))
-            SDL_Delay(16);        /* ~60 fps; FF4_FAST runs the loop flat
-                                   * out for endurance tests */
+        if (!getenv("FF4_FAST")) {
+            /* Even pacing: hold the logic at the SNES rate (60.0988 Hz) and
+             * let the vsynced present carry the display refresh.  A fixed
+             * SDL_Delay(16) drifted against a 16.67 ms refresh, which is what
+             * made scrolling and animation look jerky. */
+            static Uint64 next_tick;
+            static int have_tick;
+            Uint64 now = SDL_GetPerformanceCounter();
+            Uint64 freq = SDL_GetPerformanceFrequency();
+
+            if (!have_tick) {
+                next_tick = now;
+                have_tick = 1;
+            }
+            next_tick += (Uint64)((double)freq / 60.0988);
+            if (now < next_tick) {
+                Uint64 wait = next_tick - now;
+
+                SDL_Delay((Uint32)(wait * 1000 / freq));
+            } else if (next_tick + (Uint64)((double)freq / 30.0) < now) {
+                next_tick = now;      /* never spiral after a stall */
+            }
+        }
     }
 
     free(vbuf);

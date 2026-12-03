@@ -325,6 +325,26 @@
       "depends": [],
       "guard": "",
       "notes": ""
+    },
+    {
+      "id": "anim-player-capture",
+      "title": "Tool: track the player sprite in emulator frames to measure the walk period",
+      "state": "ready",
+      "priority": 1,
+      "type": "tool",
+      "depends": [],
+      "guard": "",
+      "notes": "A fixed crop measures scenery, not the actor (the camera scrolls). Track the player by locating the 16x16 sprite (blue knight palette) across frames 420-480 of the Baron walk capture, then report the leg-frame sequence and its period. Blocks a frame-exact walk cadence."
+    },
+    {
+      "id": "smooth-timing",
+      "title": "Vsync + exact 60.0988 Hz pacing (no fixed SDL_Delay) and software renderer fallback",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_visual_corpus.py",
+      "notes": "FIXED: SDL_RENDERER_PRESENTVSYNC with a 1/60.0988 s tick counter; fixed SDL_Delay(16) drifted against the display and caused judder. Software renderer fallback for headless/no-GL."
     }
   ]
 }

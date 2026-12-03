@@ -88,7 +88,9 @@ def run(name, env0, keys, kind, delay):
     if shot.exists():
         shot.unlink()
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", FF4_SHOT=str(shot),
-               FF4_SHOT_DELAY=str(delay), FF4_NOBATTLES="1")
+               FF4_SHOT_DELAY=str(delay), FF4_NOBATTLES="1",
+               FF4_ZOOM="1.0",      # pin the capture to 1:1 (256x224 crop)
+               FF4_VIEWW="256")
     env.update(env0)
     if keys:
         env["FF4_KEYS"] = keys
