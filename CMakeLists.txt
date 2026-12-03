@@ -28,6 +28,8 @@ add_library(ff4_core STATIC
     src/core/ff4_state.c
     src/core/ff4_math.c
     src/core/ff4_gfx.c
+    src/core/ff4_frame.c
+    src/core/ff4_anim.c
     src/resource/ff4_bundle.c
     src/engine/asset_db.c
     src/engine/event_engine.c

@@ -34,6 +34,8 @@
 #include "ff4/core/ff4_gfx.h"
 #include "ff4/core/ff4_window_text.h"
 #include "ff4/core/ff4_dialog_layout.h"
+#include "ff4/core/ff4_frame.h"
+#include "ff4/core/ff4_anim.h"
 #include "ff4/platform/app_paths.h"
 
 /* the game stack: FF4_GameState + the asset DB + the menu engine.
@@ -47,8 +49,8 @@
 #include "ff4/engine/battle_engine.h"
 #include "ff4/core/ff4_math.h"
 
-#define WIN_DEFAULT_W 1024
-#define WIN_DEFAULT_H 768
+#define WIN_DEFAULT_W 1280
+#define WIN_DEFAULT_H 960
 /* runtime window size (the window is resizable, and fullscreen changes it) */
 static int win_w = WIN_DEFAULT_W;
 static int win_h = WIN_DEFAULT_H;
@@ -960,8 +962,15 @@ static void spr_tile(SDL_Renderer *r, int tile, int flip,
 static void draw_actor_half(SDL_Renderer *r, int sx, int sy, double z,
                             int half)
 {
-    int frame = facing * 2 + (moving && (party_frame & 8) ? 1 : 0);
-    int bob = (moving && !(move_phase & 1) && (party_frame & 8)) ? 1 : 0;
+    /* Walk cycle locked to DISTANCE, not wall-clock: the SNES advances the
+     * player's leg frame as the party steps (field/sprite.asm drives the
+     * frame from the step counter).  Four phases over 16 px of travel, with
+     * the 1-px body bob on the two middle phases (the $06 rule).  The old
+     * free-running (party_frame & 8) toggle made the actor look static at
+     * 60 fps and out of sync with the feet. */
+    int phase = (move_phase >> 2) & 3;
+    int frame = facing * 2 + ((moving && (phase & 1)) ? 1 : 0);
+    int bob = (moving && (phase == 1 || phase == 2)) ? 1 : 0;
     int k;
 
     if (frame < 0 || frame > 7)
@@ -3696,7 +3705,7 @@ int main(int argc, char **argv)
     const char *e;
     int world_env = -1, shot_frame = -1, shot_taken = 0;
     int max_frames = -1;                /* FF4_MAXFRAMES: hard stop */
-    double zoom_env = 1.0;
+    double zoom_env = 0.0;   /* 0 = auto-fit the window */
     int whole_map = 0, quit = 0;
     SDL_Window *win = NULL;
     uint32_t *vbuf = NULL;
@@ -3837,8 +3846,16 @@ int main(int argc, char **argv)
            W->name, W->idx_w, W->idx_h, W->cells, W->cells,
            wp_loaded ? "loaded" : "off");
 
-    vw = 256; vh = 224;                    /* SNES logical viewport */
-    zoom = zoom_env;
+    ff4_frame_viewport(&vw, &vh);          /* native 256x224 or widescreen */
+    /* The SNES view must fill the window: FF4_ZOOM pins a factor, otherwise
+     * use the largest integer scale that fits (nearest-neighbour, so the
+     * pixels stay crisp).  The old default of 1.0 left a tiny 256x224 box in
+     * the middle of the window - the regression this fixes. */
+    {
+        int fit = win_w / vw < win_h / vh ? win_w / vw : win_h / vh;
+
+        zoom = zoom_env > 0.0 ? zoom_env : (fit > 0 ? (double)fit : 1.0);
+    }
     vbuf = (uint32_t *)malloc((size_t)vw * vh * 4);
     if (in_world)
         update_camera();
@@ -3860,6 +3877,11 @@ int main(int argc, char **argv)
                      ev.window.event == SDL_WINDOWEVENT_RESIZED) {
                 win_w = ev.window.data1;
                 win_h = ev.window.data2;
+                if (zoom_env <= 0.0) {
+                    int fit = win_w / vw < win_h / vh ? win_w / vw : win_h / vh;
+
+                    zoom = fit > 0 ? (double)fit : 1.0;
+                }
             } else if (ev.type == SDL_KEYUP && ev.key.keysym.scancode <
                        SDL_NUM_SCANCODES) {
                 held[ev.key.keysym.scancode] = 0;
@@ -3877,7 +3899,36 @@ int main(int argc, char **argv)
                            (int)ev.key.keysym.scancode, (int)k);
                 /* F-keys by scancode (their SDLK values are masked
                  * scancodes; comparing scancodes is unambiguous) */
-                if (ev.key.keysym.scancode == SDL_SCANCODE_F2) {
+                if (ev.key.keysym.scancode == SDL_SCANCODE_F10) {
+                    /* toggle 4:3 <-> widescreen at runtime */
+                    vw = (vw == FF4_FRAME_NATIVE_W) ? FF4_FRAME_WIDE_W
+                                                    : FF4_FRAME_NATIVE_W;
+                    vh = FF4_FRAME_NATIVE_H;
+                    free(vbuf);
+                    vbuf = (uint32_t *)malloc((size_t)vw * vh * 4);
+                    if (vtex) { SDL_DestroyTexture(vtex); vtex = NULL; }
+                    if (zoom_env <= 0.0) {
+                        int fit = win_w / vw < win_h / vh ? win_w / vw
+                                                          : win_h / vh;
+
+                        zoom = fit > 0 ? (double)fit : 1.0;
+                    }
+                    if (in_world) update_camera(); else update_camera_sm();
+                    printf("[view] %dx%d (zoom %.0f)\n", vw, vh, zoom);
+                } else if (ev.key.keysym.scancode == SDL_SCANCODE_F11) {
+                    static int fs;
+
+                    fs = !fs;
+                    SDL_SetWindowFullscreen(win,
+                        fs ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                    SDL_GetWindowSize(win, &win_w, &win_h);
+                    if (zoom_env <= 0.0) {
+                        int fit = win_w / vw < win_h / vh ? win_w / vw
+                                                          : win_h / vh;
+
+                        zoom = fit > 0 ? (double)fit : 1.0;
+                    }
+                } else if (ev.key.keysym.scancode == SDL_SCANCODE_F2) {
                     if (!battle_active && !menu_open) {
                         const char *bf = getenv("FF4_BATTLE");
 

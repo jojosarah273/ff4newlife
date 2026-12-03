@@ -239,6 +239,92 @@
       "depends": [],
       "guard": "tools/verify_release.py",
       "notes": "tools/package_release.sh builds dist/ff4newlife (ff4 + run.sh + README + runtime data only, 29 MB tar); tools/verify_release.py checks cleanliness and that it opens the game."
+    },
+    {
+      "id": "viewport-fullscreen",
+      "title": "Large window / fullscreen with integer scaling (regression from the old engine)",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_visual_corpus.py",
+      "notes": "FIXED: 1280x960 default, auto integer fit (4x), resize re-fit, F11 fullscreen; FF4_ZOOM still pins a factor for tests."
+    },
+    {
+      "id": "actor-walk-anim",
+      "title": "Player walk animation locked to distance with the ROM 4-phase cycle",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_visual_corpus.py",
+      "notes": "FIXED: phase=(move_phase>>2)&3, leg frame flips on odd phases, 1-px bob on middle phases (field/sprite.asm $06 rule). Verified: 3 distinct actor frames in 6 consecutive captures."
+    },
+    {
+      "id": "animation-audit",
+      "title": "Frame-by-frame animation audit vs emulator for EVERY animated system",
+      "state": "ready",
+      "priority": 1,
+      "type": "research",
+      "depends": [],
+      "guard": "",
+      "notes": "Water is wrong: consecutive snes9x frames over the ocean show ~42 states in 120 frames (changes every 1-2 frames), not our 4-phase/8-frame model. Build docs/ANIMATION-AUDIT.md covering world water, field water, cave water, lava, torches, NPC walk, TfrBGAnimGfx slots, each with emulator frame captures and the ROM rule."
+    },
+    {
+      "id": "water-world-cadence",
+      "title": "Match world water shimmer cadence to the emulator (measured every 1-2 frames)",
+      "state": "ready",
+      "priority": 1,
+      "type": "feature",
+      "depends": [
+        "animation-audit"
+      ],
+      "guard": "",
+      "notes": "Emulator measurement of an ocean block: 42 distinct states / 120 frames, run lengths mostly 2. Our FFW2 renders 4 phases every 8 frames."
+    },
+    {
+      "id": "arch-reset",
+      "title": "Architectural reset: logical framebuffer + single present + widescreen",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_visual_corpus.py",
+      "notes": "NEW: include/ff4/core/ff4_frame.h, src/core/ff4_frame.c, src/core/ff4_anim.c/h. 1280x960 window, auto integer fit, F10 widescreen (384x224), F11 fullscreen, FF4_VIEWW. Sub-map and world composition still to migrate onto FF4_Frame."
+    },
+    {
+      "id": "migrate-frame",
+      "title": "Migrate sub-map/world composition to FF4_Frame (one texture present)",
+      "state": "ready",
+      "priority": 2,
+      "type": "feature",
+      "depends": [
+        "arch-reset"
+      ],
+      "guard": "",
+      "notes": ""
+    },
+    {
+      "id": "fps60-interp",
+      "title": "60+/120 fps interpolated presentation",
+      "state": "ready",
+      "priority": 3,
+      "type": "feature",
+      "depends": [
+        "migrate-frame"
+      ],
+      "guard": "",
+      "notes": ""
+    },
+    {
+      "id": "config-rebind",
+      "title": "Config file + rebindable controls + gamepad",
+      "state": "ready",
+      "priority": 3,
+      "type": "feature",
+      "depends": [],
+      "guard": "",
+      "notes": ""
     }
   ]
 }
