@@ -1818,8 +1818,13 @@ static int warp_to_map(int id)
 
 static void update_camera_sm(void)
 {
-    int axc = (int)ax & ~15;              /* the actor's cell, in px */
-    int ayc = (int)ay & ~15;
+    /* Per-pixel camera.  The old `ax & ~15` quantised the camera to the
+     * actor's CELL, so the background jumped a whole 16-px tile while the
+     * sprite slid inside it - the "animation happens and the sprite is in
+     * the next tile" report.  The SNES scrolls on the pixel (and sub-pixel
+     * via $5a/$5c), so the camera follows the pixel position. */
+    int axc = (int)ax;
+    int ayc = (int)ay;
     int bw = sm_box_x1 - sm_box_x0, bh = sm_box_y1 - sm_box_y0;
 
     if (bw <= vw) {
@@ -4194,6 +4199,9 @@ int main(int argc, char **argv)
             ++party_frame;            /* $7b free-run */
         }
 
+        if (trace && (frame_counter % 30) == 0)
+            printf("[pos] f%u ax %.0f ay %.0f cam %.0f %.0f moving %d face %d\n",
+                   (unsigned)frame_counter, ax, ay, cam_x, cam_y, moving, facing);
         if (erun_active)
             ff4_event_tick(&erun, 1);   /* WAIT commands need the clock */
         event_pump();

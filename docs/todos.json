@@ -355,6 +355,16 @@
       "depends": [],
       "guard": "tools/verify_visual_corpus.py",
       "notes": "Rates 1/2/4/8 px per frame (PlayerSpeedTbl/PlayerMoveRateTbl); $7b increments only while moving; pose=($7b>>3)&3 = 8 moving frames per pose; 1-px dip on one pose. Autowalk path now advances the pose clock too."
+    },
+    {
+      "id": "camera-pixel-scroll",
+      "title": "Camera follows the actor per pixel (was cell-quantized)",
+      "state": "done",
+      "priority": 1,
+      "type": "feature",
+      "depends": [],
+      "guard": "tools/verify_submap_view.py",
+      "notes": "update_camera_sm used 'ax & ~15', so the background jumped a 16-px tile while the sprite slid inside the cell - the 'animation happens and the sprite is in the next tile' report. Now cam = ax; measured at 1:1: background shifts exactly 1 px every frame. FF4_TRACE prints [pos] ax/ay/cam every 30 frames."
     }
   ]
 }

@@ -36,3 +36,13 @@ the real cadence, which is then compared with the engine.
 
 Every row needs: emulator capture, extracted rule, engine implementation, and
 a guard that fails when the cadence is off by one frame.
+
+## Camera (fixed)
+
+`update_camera_sm()` used `ax & ~15` - a CELL-quantized camera - so the
+background jumped one 16-px tile while the sprite slid inside the cell. That
+is the "the animation happens and then the sprite is in the next tile" report.
+The camera now follows the actor's pixel position (`cam = ax`), the way the
+SNES scroll registers (`$5a`/`$5c`) do.  Measured at 1:1 zoom: the background
+shifts exactly **1 px every frame** while walking (4 consecutive frame pairs),
+and `[pos]` traces show `ay` advancing 1 px/frame.
